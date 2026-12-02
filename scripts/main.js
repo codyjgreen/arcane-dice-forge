@@ -150,6 +150,23 @@ Hooks.once("init", () => {
   }
 });
 
+Hooks.once("init", () => {
+  game.settings.register(MODULE_ID, "liquid-brightness", {
+    name: "Liquid core brightness",
+    hint: "Turns the glow of every Liquid Core dice set up or down for you only (100 = default). Lower it if numbers are hard to read.",
+    scope: "client",
+    config: true,
+    type: Number,
+    range: { min: 0, max: 200, step: 10 },
+    default: 100,
+    requiresReload: true
+  });
+});
+
+function liquidBrightness() {
+  try { return Number(game.settings.get(MODULE_ID, "liquid-brightness")); } catch { return 100; }
+}
+
 function sizeOf(type) {
   try { return Number(game.settings.get(MODULE_ID, `size-${type}`)) || 1; } catch { return 1; }
 }
@@ -179,7 +196,7 @@ function addLiquidSettings(system, core) {
   system.addSettingRange({ id: "speed", name: "Swirl speed", defaultValue: core.speed, min: 0, max: 300, step: 10 });
   system.addSettingRange({ id: "coreSize", name: "Core size", defaultValue: core.coreSize, min: 30, max: 100, step: 5 });
   system.addSettingRange({ id: "density", name: "Core thickness", defaultValue: core.density, min: 20, max: 300, step: 10 });
-  system.addSettingRange({ id: "glow", name: "Core glow", defaultValue: core.glow, min: 0, max: 400, step: 10 });
+  system.addSettingRange({ id: "glow", name: "Core glow", defaultValue: core.glow, min: 0, max: 300, step: 5 });
 }
 
 Hooks.once("diceSoNiceReady", async (dice3d) => {
@@ -278,7 +295,7 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
         const system = new DiceSystem(systemId, `Liquid Core: ${set.name}`, "default", "Arcane Dice Forge");
         addLiquidSettings(system, set.core);
         system.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
-          const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings) }, game.dice3d.uniforms.time);
+          const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings), brightness: liquidBrightness() }, game.dice3d.uniforms.time);
           if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
         });
         dice3d.addSystem(system, "default");

@@ -26,7 +26,8 @@ export const DEFAULT_PARAMS = {
   speed: 100,     // %
   coreSize: 80,   // % of the die
   density: 100,   // %
-  glow: 120       // %
+  glow: 70,       // %
+  brightness: 100 // % player-wide multiplier (module client setting)
 };
 
 function hexToLinear(hex) {
@@ -51,7 +52,7 @@ export function buildUniforms(params, timeUniform) {
     cgdSpeed: { value: num(p.speed, 100) / 100 },
     cgdSize: { value: Math.min(Math.max(num(p.coreSize, 80) / 100, 0.2), 1.0) },
     cgdDensity: { value: num(p.density, 100) / 100 },
-    cgdGlowK: { value: num(p.glow, 120) / 100 }
+    cgdGlowK: { value: (num(p.glow, 70) / 100) * (num(p.brightness, 100) / 100) }
   };
 }
 
@@ -191,14 +192,25 @@ vec4 cgdMarch() {
 const FRAGMENT_APPLY = /* glsl */`
 {
   float cgdLabel = 0.0;
+  float cgdNear = 0.0;
   #ifdef USE_MAP
     vec3 cgdTex = texture2D(map, vMapUv).rgb;
     cgdLabel = smoothstep(0.10, 0.35, max(cgdTex.r, max(cgdTex.g, cgdTex.b)));
+    // halo: is a number nearby? (8 taps at ~7 and ~14 texels) -> dim the core around digits for contrast
+    vec2 cgdPx = 1.0 / vec2(textureSize(map, 0));
+    for (int k = 0; k < 8; k++) {
+      float ang = float(k) * 0.7853982;
+      vec2 dir = vec2(cos(ang), sin(ang)) * cgdPx;
+      vec3 a1 = texture2D(map, vMapUv + dir * 7.0).rgb;
+      vec3 a2 = texture2D(map, vMapUv + dir * 14.0).rgb;
+      cgdNear = max(cgdNear, smoothstep(0.10, 0.35, max(a1.r, max(a1.g, a1.b))));
+      cgdNear = max(cgdNear, 0.6 * smoothstep(0.10, 0.35, max(a2.r, max(a2.g, a2.b))));
+    }
   #endif
   vec4 cgdCore = cgdMarch();
-  float cgdA = cgdCore.a * (1.0 - cgdLabel);
+  float cgdA = cgdCore.a * (1.0 - cgdLabel) * (1.0 - 0.7 * cgdNear);
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdCore.rgb * 0.35, cgdA * 0.8);
-  cgdGlow = cgdCore.rgb * cgdA * cgdGlowK;
+  cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * (1.0 - 0.6 * cgdNear);
   totalEmissiveRadiance += cgdGlow;
 }
 `;
@@ -224,9 +236,9 @@ export function patchLiquidShader(shader, params, timeUniform) {
   fs = replaceOnce(fs, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + FRAGMENT_APPLY);
   // Dice So Nice selective bloom pass: let the core bloom too, not only the numbers.
   fs = fs.replace("gl_FragColor.rgb = emissiveColor.rgb * emissive * totalEmissiveRadiance;",
-    "gl_FragColor.rgb = emissiveColor.rgb * emissive * (totalEmissiveRadiance - cgdGlow) + cgdGlow;");
+    "gl_FragColor.rgb = emissiveColor.rgb * emissive * (totalEmissiveRadiance - cgdGlow) + cgdGlow * 0.45;");
   fs = fs.replace(/(if \(globalBloom > 0\.5\) \{[\s\S]*?#else\s*)gl_FragColor\.rgb = vec3\(0\.0\);/,
-    "$1gl_FragColor.rgb = cgdGlow;");
+    "$1gl_FragColor.rgb = cgdGlow * 0.45;");
   shader.fragmentShader = fs;
   return ok;
 }
