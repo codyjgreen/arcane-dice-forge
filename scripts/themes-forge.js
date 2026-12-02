@@ -69,8 +69,15 @@ const METAL = "Arcane Dice Forge: Metal, Stone & Wood";
 const ARCANE = "Arcane Dice Forge: Arcane & Tech";
 const WHIMSY = "Arcane Dice Forge: Whimsy";
 const ELEM = "Arcane Dice Forge: Elements";
+const GEMS = "Arcane Dice Forge: Gems & Crystal";
+const BEAST = "Arcane Dice Forge: Creatures";
+const SEASON = "Arcane Dice Forge: Seasons & Celebrations";
 
-const cs = (category, name, description, o) => ({ category, name: `adf_${name}`, description, ...o });
+// IM Fell English draws small, so give it a bigger per-die font scale.
+const FELL_SCALE = { d2: 1.3, d4: 1.3, d6: 1.7, d8: 1.45, d10: 1.3, d12: 1.45, d20: 1.3, d100: 1.0 };
+const cs = (category, name, description, o) => ({
+  category, name: `adf_${name}`, description, ...(o.font === "IM Fell English" ? { fontScale: FELL_SCALE } : {}), ...o
+});
 
 export const FORGE_COLORSETS = [
   // ---- Grim & Gothic (inspired by Lordu's Custom Dice dark sets)
@@ -131,5 +138,59 @@ export const FORGE_COLORSETS = [
   cs(ELEM, "crackedgreen", "Cracked Neon: Green", { background: "#098500", foreground: "#d0ffd0", outline: "#022000", edge: "#044200", texture: "adf_cracks", material: "chrome", font: "Metamorphous", emissiveLabels: true }),
   cs(ELEM, "hellfire", "Hellfire", { background: "#5a0a00", foreground: "#ffd27a", outline: "#000000", edge: "#2a0400", texture: "hell", material: "stone", font: "Metal Mania", emissiveLabels: true }),
   cs(ELEM, "glacier", "Glacier", { background: "#a8dcf5", foreground: "#0b3a5a", outline: "#ffffff", edge: "#6fb8de", texture: "ice", material: "glass", font: "Cinzel" }),
-  cs(ELEM, "deepsea", "Deep Sea", { background: "#0a3a5a", foreground: "#bff4ff", outline: "#001522", edge: "#06263c", texture: "water", material: "glass", font: "Cinzel" })
+  cs(ELEM, "deepsea", "Deep Sea", { background: "#0a3a5a", foreground: "#bff4ff", outline: "#001522", edge: "#06263c", texture: "water", material: "glass", font: "Cinzel" }),
+  // ---- Gems & Crystal (more faceted stones)
+  cs(GEMS, "garnet", "Garnet", { background: ["#6a0a1a", "#7a1020", "#580814"], foreground: "#ffd8a8", outline: "#200006", edge: "#3a0410", texture: "cgd_facets", material: "glass", font: "Cinzel" }),
+  cs(GEMS, "peridot", "Peridot", { background: ["#8ac41a", "#7ab010", "#9ed42a"], foreground: "#183000", outline: "#f0ffd0", edge: "#5a8a00", texture: "cgd_facets", material: "glass", font: "Cinzel" }),
+  cs(GEMS, "tanzanite", "Tanzanite", { background: ["#3a2a9a", "#4a30b0", "#2a1e80"], foreground: "#e8e0ff", outline: "#0e0838", edge: "#1e1460", texture: "cgd_facets", material: "glass", font: "Cinzel" }),
+  cs(GEMS, "smokyquartz", "Smoky Quartz", { background: ["#5a4a3a", "#4a3c2e", "#6a5846"], foreground: "#fff0d8", outline: "#1a120a", edge: "#3a2e22", texture: "cgd_facets", material: "glass", font: "Cinzel" }),
+  cs(GEMS, "diamond", "Diamond", { background: ["#f4f8ff", "#e8f0fa", "#ffffff"], foreground: "#0a1a3a", outline: "#ffffff", edge: "#c8d8ec", texture: "cgd_facets", material: "pristine", font: "Cinzel" }),
+  cs(GEMS, "tourmaline", "Watermelon Tourmaline", { background: ["#e84a8a", "#3ab86a", "#f27aa8", "#2a9a5a"], foreground: "#ffffff", outline: "#2a0a1a", edge: "#1a6a3a", texture: "cgd_facets", material: "glass", font: "Cinzel" }),
+  cs(GEMS, "alexandrite", "Alexandrite", { background: ["#1a7a6a", "#7a2a6a", "#226a5e"], foreground: "#f0fff8", outline: "#0a1a18", edge: "#3a1a34", texture: "cgd_facets", material: "iridescent", font: "Cinzel" }),
+  cs(GEMS, "obsidianshard", "Obsidian Shard", { background: ["#141418", "#0c0c10", "#1c1c22"], foreground: "#c8b8ff", outline: "#000000", edge: "#000000", texture: "cgd_facets", material: "glass", font: "Cinzel", emissiveLabels: true }),
+  cs(GEMS, "cathedralrose", "Cathedral Glass: Rose", { background: "#c8103a", foreground: "#ffffff", outline: "#000000", edge: "#202020", texture: "stainedglass", material: "glass", font: "UnifrakturCook" }),
+  cs(GEMS, "cathedralazure", "Cathedral Glass: Azure", { background: "#1a4ac8", foreground: "#ffffff", outline: "#000000", edge: "#202020", texture: "stainedglass", material: "glass", font: "UnifrakturCook" }),
+  cs(GEMS, "cathedralemerald", "Cathedral Glass: Emerald", { background: "#1a9a3a", foreground: "#ffffff", outline: "#000000", edge: "#202020", texture: "stainedglass", material: "glass", font: "UnifrakturCook" }),
+  cs(GEMS, "geodequartz", "Geode Quartz", { background: ["#d8d0e8", "#c8bce0", "#e8e0f4"], foreground: "#3a1a5a", outline: "#ffffff", edge: "#5a3a7a", texture: "alienrock", material: "stone", font: "Cinzel" }),
+
+  // ---- Creatures
+  cs(BEAST, "leopard", "Leopard", { background: "#e0a84a", foreground: "#1a0e00", outline: "#fff0d0", edge: "#a87428", texture: "leopard", material: "velvet", font: "Almendra" }),
+  cs(BEAST, "snowleopard", "Snow Leopard", { background: "#e8e8ec", foreground: "#202028", outline: "#ffffff", edge: "#a8a8b0", texture: "leopard", material: "velvet", font: "Almendra" }),
+  cs(BEAST, "tiger", "Tiger", { background: "#f08a1a", foreground: "#000000", outline: "#ffe0a0", edge: "#a85a00", texture: "tiger", material: "velvet", font: "Black Ops One" }),
+  cs(BEAST, "whitetiger", "White Tiger", { background: "#f4f4f8", foreground: "#1a1a2a", outline: "#ffffff", edge: "#b8b8c8", texture: "tiger", material: "velvet", font: "Black Ops One" }),
+  cs(BEAST, "cheetah", "Cheetah", { background: "#e8b860", foreground: "#2a1600", outline: "#fff4d0", edge: "#b8883a", texture: "cheetah", material: "velvet", font: "Almendra" }),
+  cs(BEAST, "basilisk", "Basilisk Hide", { background: "#4a6a1a", foreground: "#f0ffb0", outline: "#0e1a00", edge: "#2a3a0a", texture: "lizard", material: "metal", font: "Metal Mania" }),
+  cs(BEAST, "phoenixfeather", "Phoenix Feather", { background: "#d9400a", foreground: "#fff0a0", outline: "#3a0a00", edge: "#8a2000", texture: "bird", material: "metal", font: "Almendra", emissiveLabels: true }),
+  cs(BEAST, "ravenfeather", "Raven Feather", { background: "#1a1a24", foreground: "#c8d0ff", outline: "#000000", edge: "#0a0a10", texture: "bird", material: "iridescent", font: "UnifrakturCook" }),
+  cs(BEAST, "wyvern", "Wyvern Hide", { background: "#3a6a5a", foreground: "#e0fff0", outline: "#06201a", edge: "#1e3a32", texture: "dragon", material: "metal", font: "Metal Mania" }),
+  cs(BEAST, "brassdragon", "Brass Dragon Scale", { background: ["#c8a040", "#b08a2e", "#d8b254"], foreground: "#2a1800", outline: "#fff4c8", edge: "#7a5a14", texture: "cgd_scales", material: "metal", font: "Cinzel" }),
+  cs(BEAST, "copperdragon", "Copper Dragon Scale", { background: ["#b8643a", "#a0542e", "#cc744a"], foreground: "#fff0e0", outline: "#3a1404", edge: "#6a2a10", texture: "cgd_scales", material: "metal", font: "Cinzel" }),
+  cs(BEAST, "whitedragon", "White Dragon Scale", { background: ["#e8f4fa", "#d8eaf4", "#f4faff"], foreground: "#0a3a5a", outline: "#ffffff", edge: "#9ac4da", texture: "cgd_scales", material: "pristine", font: "Cinzel" }),
+  cs(BEAST, "shadowdragon", "Shadow Dragon Scale", { background: ["#1e1430", "#160e24", "#281a3e"], foreground: "#b88aff", outline: "#000000", edge: "#0a0614", texture: "cgd_scales", material: "metal", font: "Metal Mania", emissiveLabels: true }),
+  cs(BEAST, "beholder", "Eye of the Beholder", { background: "#5a1a6a", foreground: "#ffd0ff", outline: "#1a0020", edge: "#2a0a34", texture: "adf_ooze", material: "resin", font: "Eater" }),
+
+  // ---- Seasons & Celebrations
+  cs(SEASON, "spring", "Spring Blossom", { background: ["#ffc8dc", "#ffd8e6", "#f8b8d0"], foreground: "#2a6a2a", outline: "#ffffff", edge: "#e8a0bc", texture: "watercolor", material: "plastic", font: "Almendra" }),
+  cs(SEASON, "summer", "Summer Sun", { background: "#ffcc1a", foreground: "#d9400a", outline: "#fff8d0", edge: "#e8a000", texture: "adf_sunburst", material: "plastic", font: "Almendra" }),
+  cs(SEASON, "autumn", "Autumn Leaves", { background: ["#c8501a", "#a83a10", "#d9781a", "#8a2a0a"], foreground: "#fff0c8", outline: "#2a0a00", edge: "#6a2000", texture: "watercolor", material: "wood", font: "IM Fell English" }),
+  cs(SEASON, "winter", "Winter Frost", { background: ["#dceef8", "#c8e2f2"], foreground: "#1a4a7a", outline: "#ffffff", edge: "#9ac8e4", texture: "cgd_frost", material: "frosted", font: "Cinzel" }),
+  cs(SEASON, "hallow", "Hallow's Eve", { background: ["#ff7a00", "#1a1a1a"], foreground: "#8aff3a", outline: "#000000", edge: "#3a1a00", texture: "skulls", material: "plastic", font: "Eater", emissiveLabels: true }),
+  cs(SEASON, "yuletide", "Yuletide", { background: ["#b8102a", "#1a7a2a"], foreground: "#ffe08a", outline: "#2a0000", edge: "#ffffff", texture: "adf_candy", material: "plastic", font: "Cinzel" }),
+  cs(SEASON, "partyglitter", "Party Glitter", { background: ["#ff3ab8", "#3ab8ff", "#ffd83a", "#8a3aff"], foreground: "#ffffff", outline: "#000000", edge: "#ffffff", texture: "glitter_2", material: "iridescent", font: "Audiowide" }),
+  cs(SEASON, "oldmap", "Old Treasure Map", { background: "#d8b878", foreground: "#5a1a00", outline: "#fff0c8", edge: "#8a6a3a", texture: "paper", material: "plastic", font: "Pirata One" }),
+  cs(SEASON, "speckledegg", "Speckled Egg", { background: ["#b8e0e8", "#f0e8d0", "#e8d0c0"], foreground: "#3a2a1a", outline: "#ffffff", edge: "#a8c8d0", texture: "speckles", material: "plastic", font: "Almendra" }),
+
+  // ---- more metal, tech and elements
+  cs(METAL, "carbonfiber", "Carbon Fiber", { background: "#1a1a1e", foreground: "#ff3a1a", outline: "#000000", edge: "#0a0a0c", texture: "fiber", material: "chrome", font: "Black Ops One" }),
+  cs(METAL, "mosaic", "Temple Mosaic", { background: ["#1a6a8a", "#c89a3a"], foreground: "#ffffff", outline: "#000000", edge: "#0a3a4a", texture: "tile", material: "stone", font: "Cinzel" }),
+  cs(METAL, "antiquebronze", "Antique Bronze", { background: "#8a6a3a", foreground: "#f8e8c8", outline: "#2a1a08", edge: "#5a4220", texture: "bronze01", material: "metal", font: "Cinzel" }),
+  cs(METAL, "verdigris", "Verdigris", { background: "#4a9a8a", foreground: "#f0fff8", outline: "#0a2a24", edge: "#2a6a5e", texture: "bronze04", material: "metal", font: "IM Fell English" }),
+  cs(ARCANE, "astralplane", "Astral Plane (glowing numbers)", { background: "#2a1a6a", foreground: "#e0d8ff", outline: "#0a0420", edge: "#140a3a", texture: "astral", material: "glass", font: "Cinzel", emissiveLabels: true }),
+  cs(ARCANE, "starchart", "Star Chart", { background: "#0a1430", foreground: "#ffe08a", outline: "#000000", edge: "#c9a227", texture: "stars", material: "metal", font: "Cinzel" }),
+  cs(ARCANE, "hypnotic", "Hypnotic Spiral", { background: "#6a1aa8", foreground: "#ffffff", outline: "#000000", edge: "#2a0a4a", texture: "adf_candy", material: "chrome", font: "Audiowide", emissiveLabels: true }),
+  cs(ELEM, "magma", "Magma Flow (glowing numbers)", { background: "#3a0a00", foreground: "#ffd23a", outline: "#000000", edge: "#1a0400", texture: "lava", material: "stone", font: "Metal Mania", emissiveLabels: true }),
+  cs(ELEM, "wildflame", "Wildflame", { background: "#d9400a", foreground: "#fff8a0", outline: "#3a0a00", edge: "#8a2000", texture: "fire", material: "plastic", font: "Metal Mania", emissiveLabels: true }),
+  cs(ELEM, "alchemistfuel", "Alchemist's Fuel", { background: "#1a3a8a", foreground: "#c8f0ff", outline: "#000a20", edge: "#0a1a4a", texture: "fuel", material: "glass", font: "Audiowide" }),
+  cs(ELEM, "rapids", "River Rapids", { background: "#1a8ab8", foreground: "#ffffff", outline: "#002a3a", edge: "#0a5a7a", texture: "water_2", material: "glass", font: "Cinzel" }),
+  cs(ELEM, "permafrost", "Permafrost", { background: "#8ac8e8", foreground: "#08304a", outline: "#ffffff", edge: "#5aa0c8", texture: "ice_2", material: "frosted", font: "Cinzel" })
 ];

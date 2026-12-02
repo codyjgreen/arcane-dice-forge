@@ -14,8 +14,20 @@ export const PATTERNS = {
   lava: "Lava lamp blobs",
   storm: "Storm with lightning",
   fire: "Rising flame",
-  aurora: "Aurora curtains"
+  aurora: "Aurora curtains",
+  bubbles: "Rising bubbles",
+  vortex: "Vortex"
 };
+
+/**
+ * Live-tunable values shared by every liquid-core material. Change them at any time and dice on
+ * screen update on the next frame. `time` is advanced by advanceClock() so speed changes stay smooth.
+ */
+export const LIVE = { time: { value: 0 }, glow: { value: 1 }, speed: 1 };
+
+export function advanceClock(dtSeconds) {
+  LIVE.time.value += Math.min(dtSeconds, 0.1) * LIVE.speed;
+}
 const PATTERN_INDEX = Object.fromEntries(Object.keys(PATTERNS).map((k, i) => [k, i]));
 
 export const DEFAULT_PARAMS = {
@@ -26,8 +38,7 @@ export const DEFAULT_PARAMS = {
   speed: 100,     // %
   coreSize: 80,   // % of the die
   density: 100,   // %
-  glow: 70,       // %
-  brightness: 100 // % player-wide multiplier (module client setting)
+  glow: 70        // %
 };
 
 function hexToLinear(hex) {
@@ -41,7 +52,7 @@ function num(v, fallback) {
 }
 
 /** Merge player settings over defaults and turn them into uniform values. */
-export function buildUniforms(params, timeUniform) {
+export function buildUniforms(params, timeUniform = LIVE.time) {
   const p = { ...DEFAULT_PARAMS, ...Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== "" && v != null)) };
   return {
     cgdTime: timeUniform,
@@ -52,7 +63,8 @@ export function buildUniforms(params, timeUniform) {
     cgdSpeed: { value: num(p.speed, 100) / 100 },
     cgdSize: { value: Math.min(Math.max(num(p.coreSize, 80) / 100, 0.2), 1.0) },
     cgdDensity: { value: num(p.density, 100) / 100 },
-    cgdGlowK: { value: (num(p.glow, 70) / 100) * (num(p.brightness, 100) / 100) }
+    cgdGlowK: { value: num(p.glow, 70) / 100 },
+    cgdGlobalGlow: LIVE.glow
   };
 }
 
@@ -78,6 +90,7 @@ uniform float cgdSpeed;
 uniform float cgdSize;
 uniform float cgdDensity;
 uniform float cgdGlowK;
+uniform float cgdGlobalGlow;
 
 float cgdH(vec3 p) {
   p = fract(p * 0.3183099 + 0.1);
@@ -154,6 +167,27 @@ vec2 cgdField(vec3 p, float t) {
     float body = smoothstep(cgdSize * 0.9, 0.0, length(p.xz) * (1.4 - h * 0.6));
     return vec2(smoothstep(0.25, 0.75, n * (0.4 + h)) * body * step(r, cgdSize), clamp(h * 0.9 + n * 0.3, 0.0, 1.0));
   }
+  if (cgdPattern > 6.5) {             // vortex
+    float rr = length(p.xz);
+    float a = atan(p.z, p.x);
+    float spiral = 0.5 + 0.5 * sin(a * 3.0 + log(rr + 0.05) * 7.0 - t * 3.0);
+    float disk = exp(-p.y * p.y * (18.0 + 30.0 * rr));
+    float core = exp(-r * r * 50.0) * 1.5;
+    float d = smoothstep(0.35, 0.9, spiral) * disk * smoothstep(cgdSize, 0.1, rr) + core;
+    return vec2(d, clamp(1.0 - rr / cgdSize + core, 0.0, 1.0));
+  }
+  if (cgdPattern > 5.5) {             // rising bubbles in liquid
+    vec3 q = p * 3.5 + vec3(0.0, -t * 1.2, 0.0);
+    vec3 id = floor(q);
+    vec3 f = fract(q) - 0.5;
+    vec3 off = (vec3(cgdH(id), cgdH(id + 7.1), cgdH(id + 3.7)) - 0.5) * 0.5;
+    float br = 0.12 + 0.12 * cgdH(id + 1.3);
+    float dd = length(f - off);
+    float bubble = (smoothstep(br, br - 0.05, dd) - smoothstep(br - 0.05, br - 0.12, dd)) * step(0.45, cgdH(id + 9.9));
+    float liquid = smoothstep(0.4, 0.75, cgdF(p * 2.0 + vec3(0.0, t * 0.2, 0.0))) * 0.25;
+    float inside = step(r, cgdSize);
+    return vec2((liquid + bubble * 2.5) * inside, clamp(0.35 + bubble * 0.8 + liquid * 0.4, 0.0, 1.0));
+  }
   // aurora curtains
   float n = cgdN(vec3(p.x * 3.0 + t * 0.4, 0.0, p.z * 3.0 - t * 0.3));
   float y = (p.y - (n - 0.5) * 0.6) * 6.0;
@@ -210,7 +244,7 @@ const FRAGMENT_APPLY = /* glsl */`
   vec4 cgdCore = cgdMarch();
   float cgdA = cgdCore.a * (1.0 - cgdLabel) * (1.0 - 0.7 * cgdNear);
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdCore.rgb * 0.35, cgdA * 0.8);
-  cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * (1.0 - 0.6 * cgdNear);
+  cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * cgdGlobalGlow * (1.0 - 0.6 * cgdNear);
   totalEmissiveRadiance += cgdGlow;
 }
 `;

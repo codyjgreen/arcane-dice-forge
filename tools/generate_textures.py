@@ -599,6 +599,57 @@ def face_cinder(i):
     return rgb, emi, bump
 
 
+
+def face_frostvein(i):
+    ice = warp(fbm(5, 4), 10)
+    base = lerp_colors(ice, [(0, (0.55, 0.72, 0.85)), (1, (0.85, 0.94, 1.0))]) * 0.55
+    c, _ = crack_field(9 + i, 10, 1.8)
+    glow = gaussian_filter(c, 2.0)
+    a = np.clip(c + glow * 0.8, 0, 1)[..., None]
+    rgb = base * (1 - a) + np.array([0.7, 0.95, 1.0]) * a
+    return rgb, np.clip(c + glow * 0.6, 0, 1), np.clip(0.55 + ice * 0.3 - c * 0.3, 0, 1)
+
+
+def face_necrotic(i):
+    bone = fbm(6, 5)
+    base = lerp_colors(bone, [(0, (0.04, 0.05, 0.04)), (1, (0.16, 0.18, 0.14))])
+    lines = magic_circle(runes=8 + 2 * i, width=2)
+    glow = gaussian_filter(lines, 3.0)
+    a = np.clip(lines + glow * 1.4, 0, 1)[..., None]
+    rgb = base * (1 - a) + np.array([0.55, 1.0, 0.45]) * a
+    return rgb, np.clip(lines * 0.9 + glow, 0, 1), np.clip(0.5 + bone * 0.4 - lines * 0.3, 0, 1)
+
+
+def face_circuit(i):
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    def traces(dr):
+        for _ in range(18 + 3 * i):
+            x, y = random.randrange(0, S, 8), random.randrange(0, S, 8)
+            for _ in range(random.randint(3, 7)):
+                d = random.choice([(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (1, -1)])
+                L = random.randrange(16, 64, 8)
+                nx, ny = x + d[0] * L, y + d[1] * L
+                dr.line([(x, y), (nx, ny)], fill=255, width=2)
+                x, y = nx, ny
+            dr.ellipse([x - 4, y - 4, x + 4, y + 4], outline=255, width=2)
+    t = lines_img(traces, 0.5)
+    glow = gaussian_filter(t, 2.0)
+    base = np.full((S, S, 3), 0.03) + ((xx // 4 + yy // 4) % 2)[..., None] * 0.015
+    a = np.clip(t + glow, 0, 1)[..., None]
+    rgb = base * (1 - a) + np.array([0.35, 0.95, 1.0]) * a
+    return rgb, np.clip(t + glow * 0.6, 0, 1), np.clip(0.5 + t * 0.4, 0, 1)
+
+
+def face_bloodvein(i):
+    flesh = warp(fbm(5, 4), 14)
+    base = lerp_colors(flesh, [(0, (0.08, 0.0, 0.01)), (1, (0.28, 0.03, 0.05))])
+    d1, d2, _, _ = voronoi(10 + 2 * i, jitter_warp=16)
+    v = np.exp(-((d2 - d1) ** 2) / 2.5) * (fbm(3, 4) > 0.3)
+    glow = gaussian_filter(v, 2.5)
+    a = np.clip(v + glow, 0, 1)[..., None]
+    rgb = base * (1 - a) + np.array([1.0, 0.15, 0.12]) * a
+    return rgb, np.clip(v + glow * 0.7, 0, 1), np.clip(0.5 + flesh * 0.3 + v * 0.3, 0, 1)
+
 GLOW_SYSTEMS = {
     "molten": face_molten,
     "arcane": face_arcane,
@@ -606,6 +657,10 @@ GLOW_SYSTEMS = {
     "starforged": face_starforged,
     "prism": face_prism,
     "cinder": face_cinder,
+    "frostvein": face_frostvein,
+    "necrotic": face_necrotic,
+    "circuit": face_circuit,
+    "bloodvein": face_bloodvein,
 }
 VARIANTS = 4
 

@@ -2,13 +2,16 @@
 
 A big add-on collection for **[Dice So Nice!](https://foundryvtt.com/packages/dice-so-nice)** in Foundry VTT:
 
-- **73 themes**: gems, dragonscale, gothic, metals, stone and wood, arcane tech, candy and whimsy, elemental
-- **12 animated Liquid Core dice sets**: swirling, glowing cores inside the dice (galaxy, lava lamp, storm, aurora and more), each adjustable by every player
-- **6 glowing-face dice sets**: Molten Core, Arcane Circle, Abyssal Bloom, Starforged, Fractured Prism, Cinderplate
+- **120 themes**: gems and crystal, dragonscale and creatures, gothic, metals, stone and wood, arcane tech, candy and whimsy, seasons, elemental
+- **32 animated Liquid Core dice sets**: swirling, glowing cores inside the dice in 8 patterns (swirl, galaxy, lava lamp, storm, flame, aurora, bubbles, vortex), each adjustable by every player
+- **10 glowing-face dice sets**: Molten Core, Arcane Circle, Abyssal Bloom, Starforged, Fractured Prism, Cinderplate, Frostvein, Necrotic Sigil, Circuit Core, Bloodvein
+- **Live FX sliders**: animation speed, glow strength and a breathing glow pulse, with no reload needed
 - **Oversized dice**: a size slider per die type, for a giant d20 and the like
 - **Fate Marks**: † on a 1 and ☀ on the highest face, with any theme
 
 ![Liquid cores](previews/liquid-cores.gif)
+
+![All 32 liquid cores](previews/liquid-cores-all.png)
 
 ## Install
 In Foundry: **Add-on Modules → Install Module**, paste this manifest URL and click Install:
@@ -24,10 +27,20 @@ Then enable **Arcane Dice Forge** in your world (Dice So Nice! must be enabled t
 - **Theme** list: look for the categories starting with "Arcane Dice Forge". They work with any dice system.
 - **Dice System** list, group "Arcane Dice Forge":
   - **Liquid Core: …**: animated cores. Click the gear next to the system to change pattern
-    (swirl, galaxy, lava lamp, storm, flame, aurora), 3 colors, speed, size, thickness and glow.
-  - Glowing faces: Molten Core, Arcane Circle, Abyssal Bloom, Starforged, Fractured Prism, Cinderplate.
+    (swirl, galaxy, lava lamp, storm, flame, aurora, bubbles, vortex), 3 colors, speed, size, thickness and glow.
+  - Glowing faces: Molten Core, Arcane Circle, Abyssal Bloom, Starforged, Fractured Prism, Cinderplate,
+    Frostvein, Necrotic Sigil, Circuit Core, Bloodvein.
   - **Resizable Standard**: normal dice using any theme, at the sizes you set.
   - **Fate Marks**: crit/fumble symbols with any theme.
+
+**Animation speed and glow (live):** Game Settings → Configure Settings → Arcane Dice Forge.
+These are per-player and apply the moment you click Save, even on dice already on screen:
+- *Liquid core: animation speed*, 0-300% (0 freezes the swirl)
+- *Liquid core: glow*, 0-200% (turn it down if numbers are hard to read)
+- *Glowing faces: glow*, 0-250%
+- *Glow pulse: strength / speed*: makes every glowing die breathe in and out
+
+Each Liquid Core set's gear menu also has its own speed, glow, colors and pattern for fine-tuning.
 
 **Oversized dice:** Game Settings → Configure Settings → Arcane Dice Forge, then set a size multiplier
 per die type (e.g. d20 = 1.6). This is world-wide and needs a reload.

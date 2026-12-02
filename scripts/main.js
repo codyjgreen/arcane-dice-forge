@@ -19,6 +19,7 @@
 import { PATTERNS, patchLiquidShader } from "./liquid-core.js";
 import { LIQUID_SETS } from "./liquid-sets.js";
 import { FORGE_TEXTURES, FORGE_COLORSETS, registerForgeFonts } from "./themes-forge.js";
+import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial } from "./fx.js";
 
 const MODULE_ID = "arcane-dice-forge";
 const T = `modules/${MODULE_ID}/textures`;
@@ -110,7 +111,15 @@ const GLOW_SYSTEMS = [
   { key: "prism",      name: "Fractured Prism",   emissive: 0xff5ae0, intensity: 1.8,
     colorset: { foreground: "#ffe6fb", outline: "#1a0630", edge: "#1a0a38", background: "#1a0a38", material: "glass" } },
   { key: "cinder",     name: "Cinderplate",       emissive: 0xff7a1a, intensity: 1.8,
-    colorset: { foreground: "#ffd9a0", outline: "#1a0800", edge: "#1c1a1a", background: "#1c1a1a", material: "metal", font: "Black Ops One" } }
+    colorset: { foreground: "#ffd9a0", outline: "#1a0800", edge: "#1c1a1a", background: "#1c1a1a", material: "metal", font: "Black Ops One" } },
+  { key: "frostvein",  name: "Frostvein",         emissive: 0x8ae6ff, intensity: 1.5,
+    colorset: { foreground: "#ffffff", outline: "#06304a", edge: "#3a5a70", background: "#3a5a70", material: "glass", font: "Cinzel" } },
+  { key: "necrotic",   name: "Necrotic Sigil",    emissive: 0x7aff5a, intensity: 1.6,
+    colorset: { foreground: "#dfffd0", outline: "#001400", edge: "#141810", background: "#141810", material: "stone", font: "UnifrakturCook" } },
+  { key: "circuit",    name: "Circuit Core",      emissive: 0x3af0ff, intensity: 1.7,
+    colorset: { foreground: "#e0fcff", outline: "#00262c", edge: "#080a0c", background: "#080a0c", material: "metal", font: "Audiowide" } },
+  { key: "bloodvein",  name: "Bloodvein",         emissive: 0xff2a1a, intensity: 1.6,
+    colorset: { foreground: "#ffd8d0", outline: "#1a0000", edge: "#200004", background: "#200004", material: "resin", font: "Metal Mania" } }
 ];
 
 // Labels per die type. d4 has no face backgrounds (its faces are laid out differently).
@@ -151,21 +160,8 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("init", () => {
-  game.settings.register(MODULE_ID, "liquid-brightness", {
-    name: "Liquid core brightness",
-    hint: "Turns the glow of every Liquid Core dice set up or down for you only (100 = default). Lower it if numbers are hard to read.",
-    scope: "client",
-    config: true,
-    type: Number,
-    range: { min: 0, max: 200, step: 10 },
-    default: 100,
-    requiresReload: true
-  });
+  registerFxSettings();
 });
-
-function liquidBrightness() {
-  try { return Number(game.settings.get(MODULE_ID, "liquid-brightness")); } catch { return 100; }
-}
 
 function sizeOf(type) {
   try { return Number(game.settings.get(MODULE_ID, `size-${type}`)) || 1; } catch { return 1; }
@@ -229,6 +225,10 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
       dice3d.addDicePreset({ type, system: "cgd-fatemarks", labels: marked, scaleModifier: sizeOf(type) });
     }
 
+    loadFxSettings();
+    startFxLoop();
+    const DiceSystem = await loadDiceSystemClass();
+
     // ---- glowing face systems
     for (const sys of GLOW_SYSTEMS) {
       const systemId = `cgd-${sys.key}`;
@@ -245,7 +245,13 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
       });
       const sysFont = sys.colorset.font || FONT;
 
-      dice3d.addSystem({ id: systemId, name: sys.name, group: "Arcane Dice Forge" }, "default");
+      if (DiceSystem) {
+        const system = new DiceSystem(systemId, sys.name, "default", "Arcane Dice Forge");
+        system.registerProcessMaterialCallback((diceType, material) => trackFaceMaterial(material));
+        dice3d.addSystem(system, "default");
+      } else {
+        dice3d.addSystem({ id: systemId, name: sys.name, group: "Arcane Dice Forge" }, "default");
+      }
 
       for (const [type, labels] of Object.entries(DICE_LABELS)) {
         const preset = {
@@ -273,7 +279,6 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
     }
 
     // ---- liquid core systems (animated shader)
-    const DiceSystem = await loadDiceSystemClass();
     if (DiceSystem) {
       for (const set of LIQUID_SETS) {
         const systemId = `cgd-liquid-${set.key}`;
@@ -295,7 +300,7 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
         const system = new DiceSystem(systemId, `Liquid Core: ${set.name}`, "default", "Arcane Dice Forge");
         addLiquidSettings(system, set.core);
         system.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
-          const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings), brightness: liquidBrightness() }, game.dice3d.uniforms.time);
+          const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings) });
           if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
         });
         dice3d.addSystem(system, "default");
