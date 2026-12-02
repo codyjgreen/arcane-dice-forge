@@ -16,10 +16,13 @@
  * (on by default when Foundry's performance mode is High or Maximum).
  */
 
-import { PATTERNS, patchLiquidShader } from "./liquid-core.js";
+import { PATTERNS, INCLUSIONS, EYE_PUPILS, SPRITES, patchLiquidShader } from "./liquid-core.js";
 import { LIQUID_SETS } from "./liquid-sets.js";
 import { FORGE_TEXTURES, FORGE_COLORSETS, registerForgeFonts } from "./themes-forge.js";
-import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial } from "./fx.js";
+import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial, armCrit, fireCrit } from "./fx.js";
+import { INCLUSION_SETS } from "./inclusion-sets.js";
+import { ICON_INDEX } from "./icons.js";
+import { makeSfxClasses, SFX_DEFAULTS } from "./sfx.js";
 
 const MODULE_ID = "arcane-dice-forge";
 const T = `modules/${MODULE_ID}/textures`;
@@ -163,6 +166,69 @@ Hooks.once("init", () => {
   registerFxSettings();
 });
 
+/* ------------------------------------------------------------------ nat 20 / nat 1 faces */
+const CRIT_STYLES = {
+  set: "Each dice set's own symbols",
+  number: "Plain numbers (20 and 1)",
+  symbols: "Sun and dagger (☀ / †)",
+  crown: "Crown / skull",
+  trophy: "Trophy / broken skull",
+  dice: "d20 icons",
+  laurel: "Laurel wreath / cracked glass",
+  star: "Star / tear",
+  dragon: "Dragon / broken sword"
+};
+const STYLE_FACES = {
+  number: ["20", "1"], symbols: ["☀", "†"], crown: ["crown", "death-skull"], trophy: ["trophy-cup", "broken-skull"],
+  dice: ["dice-twenty-faces-twenty", "dice-twenty-faces-one"], laurel: ["laurel-crown", "cracked-glass"],
+  star: ["barbed-star", "tear-tracks"], dragon: ["dragon-head", "sword-break"]
+};
+// defaults for the sets that existed before crit faces
+const PATTERN_CRIT = {
+  swirl: ["crown", "broken-skull"], galaxy: ["star-swirl", "comet-spark"], lava: ["sun", "moon"],
+  storm: ["lightning-helix", "cracked-glass"], fire: ["fire-ring", "candle-flame"], aurora: ["sparkles", "tear-tracks"],
+  bubbles: ["potion-ball", "broken-skull"], vortex: ["crystal-ball", "cursed-star"]
+};
+const GLOW_CRIT = {
+  molten: ["fire-ring", "broken-skull"], arcane: ["rune-stone", "cracked-glass"], biolum: ["jellyfish", "octopus"],
+  starforged: ["barbed-star", "comet-spark"], prism: ["sparkles", "cracked-glass"], cinder: ["fire-ring", "sword-break"],
+  frostvein: ["snowflake-1", "broken-skull"], necrotic: ["crowned-skull", "tombstone"], circuit: ["lightning-helix", "cracked-glass"],
+  bloodvein: ["heart-organ", "heartburn"]
+};
+
+Hooks.once("init", () => {
+  game.settings.register(MODULE_ID, "crit-faces", {
+    name: "Nat 20 / nat 1 faces",
+    hint: "What the 20 and the 1 show on d20s of every Arcane Dice Forge dice set. 'Each dice set's own symbols' uses themed icons (an eye set shows eyes, a wolf set shows wolves...). Needs a reload.",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: CRIT_STYLES,
+    default: "set",
+    requiresReload: true
+  });
+});
+
+function faceLabel(v) {
+  return ICON_INDEX[v] !== undefined ? `${T}/icons/faces/${v}.png` : String(v);
+}
+
+/** [hi, lo] labels for a set whose own default is `own` = [hi, lo]. */
+function critFaces(own) {
+  let style = "set";
+  try { style = game.settings.get(MODULE_ID, "crit-faces") || "set"; } catch { /* default */ }
+  const pair = style === "set" || !STYLE_FACES[style] ? (own ?? ["20", "1"]) : STYLE_FACES[style];
+  return [faceLabel(pair[0]), faceLabel(pair[1])];
+}
+
+function withCritFaces(type, labels, faces) {
+  if (type !== "d20" || !faces) return labels;
+  const out = [...labels];
+  out[19] = faces[0];
+  out[0] = faces[1];
+  return out;
+}
+
 function sizeOf(type) {
   try { return Number(game.settings.get(MODULE_ID, `size-${type}`)) || 1; } catch { return 1; }
 }
@@ -191,8 +257,85 @@ function addLiquidSettings(system, core) {
   system.addSettingColor({ id: "colorC", name: "Core colour (highlight)", defaultValue: core.colorC });
   system.addSettingRange({ id: "speed", name: "Swirl speed", defaultValue: core.speed, min: 0, max: 300, step: 10 });
   system.addSettingRange({ id: "coreSize", name: "Core size", defaultValue: core.coreSize, min: 30, max: 100, step: 5 });
-  system.addSettingRange({ id: "density", name: "Core thickness", defaultValue: core.density, min: 20, max: 300, step: 10 });
+  system.addSettingRange({ id: "density", name: "Core thickness", defaultValue: core.density, min: 0, max: 300, step: 10 });
   system.addSettingRange({ id: "glow", name: "Core glow", defaultValue: core.glow, min: 0, max: 300, step: 5 });
+  system.addSettingSeparator({ name: "Object inside" });
+  system.addSettingSelect({ id: "inclusion", name: "Object", defaultValue: core.inclusion ?? "none", options: INCLUSIONS });
+  system.addSettingSelect({ id: "icon", name: "Silhouette (for floating / orbiting)", defaultValue: core.icon || "owl", options: ICON_OPTIONS });
+  system.addSettingSelect({ id: "incVariant", name: "Eye pupil", defaultValue: core.incVariant ?? "round", options: { round: "Round", slit: "Slit (cat / dragon)", goat: "Horizontal (goat)" } });
+  system.addSettingColor({ id: "incColorA", name: "Object colour 1", defaultValue: core.incColorA ?? "#ffffff" });
+  system.addSettingColor({ id: "incColorB", name: "Object colour 2", defaultValue: core.incColorB ?? "#ffffff" });
+  system.addSettingColor({ id: "incColorC", name: "Object accent", defaultValue: core.incColorC ?? "#ffffff" });
+  system.addSettingRange({ id: "incSize", name: "Object size", defaultValue: core.incSize ?? 100, min: 40, max: 160, step: 5 });
+  system.addSettingRange({ id: "incGlow", name: "Object glow", defaultValue: core.incGlow ?? 60, min: 0, max: 200, step: 5 });
+}
+
+const ICON_OPTIONS = Object.fromEntries(Object.keys(ICON_INDEX).sort().map((k) => [k, k.replace(/-/g, " ")]));
+
+/** Lazily turn the loaded atlas image into a texture of the same three.js build Dice So Nice uses. */
+function ensureSpriteTexture(material) {
+  if (SPRITES.texture || !SPRITES.image || !material?.map) return;
+  const tex = new material.map.constructor(SPRITES.image);
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  SPRITES.texture = tex;
+}
+
+function loadImage(src) {
+  return new Promise((resolve) => {
+    if (typeof Image === "undefined") return resolve(null);
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function registerLiquidSet(dice3d, DiceSystem, set) {
+  const systemId = `cgd-liquid-${set.key}`;
+  const colorsetId = `cgd_liquid_${set.key}`;
+  const font = set.font || FONT;
+  await dice3d.addColorset({
+    name: colorsetId,
+    description: `${set.name} (system default)`,
+    category: CATEGORY,
+    foreground: set.label,
+    background: set.shell,
+    outline: "#000000",
+    edge: set.shell,
+    texture: "none",
+    material: set.material || "glass",
+    font,
+    labelComposite: "tint",
+    visibility: "hidden"
+  });
+
+  const system = new DiceSystem(systemId, set.name, "default", set.group);
+  addLiquidSettings(system, set.core);
+  system.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
+    ensureSpriteTexture(material);
+    const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings) }, undefined, material);
+    if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
+  });
+  system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, (e) => armCrit(e.dice, "liquid"));
+  system.on(DiceSystem.DICE_EVENT_TYPE.RESULT, (e) => fireCrit(e.dice));
+  dice3d.addSystem(system, "default");
+
+  const faces = critFaces(set.own);
+  for (const [type, baseLabels] of Object.entries(DICE_LABELS)) {
+    const labels = withCritFaces(type, baseLabels, faces);
+    dice3d.addDicePreset({
+      type,
+      system: systemId,
+      colorset: colorsetId,
+      font,
+      labels,
+      emissiveMaps: [...labels],
+      emissive: 0xffffff,
+      emissiveIntensity: 0.6,
+      scaleModifier: sizeOf(type)
+    });
+  }
 }
 
 Hooks.once("diceSoNiceReady", async (dice3d) => {
@@ -219,15 +362,18 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
     dice3d.addSystem({ id: "cgd-fatemarks", name: "Fate Marks († on 1, ☀ on max)", group: "Arcane Dice Forge" }, "default");
     for (const [type, labels] of Object.entries(DICE_LABELS)) {
       if (type === "d100") continue;
-      const marked = [...labels];
+      let marked = [...labels];
       marked[0] = "†";
       marked[marked.length - 1] = "☀";
+      marked = withCritFaces(type, marked, critFaces(["☀", "†"]));
       dice3d.addDicePreset({ type, system: "cgd-fatemarks", labels: marked, scaleModifier: sizeOf(type) });
     }
 
     loadFxSettings();
     startFxLoop();
     const DiceSystem = await loadDiceSystemClass();
+    SPRITES.index = ICON_INDEX;
+    SPRITES.image = await loadImage(`${T}/icons/atlas.png`);
 
     // ---- glowing face systems
     for (const sys of GLOW_SYSTEMS) {
@@ -241,19 +387,24 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
         texture: "none",
         font: FONT,
         visibility: "hidden",
+        labelComposite: "tint",
         ...sys.colorset
       });
+      const sysFaces = critFaces(GLOW_CRIT[sys.key]);
       const sysFont = sys.colorset.font || FONT;
 
       if (DiceSystem) {
-        const system = new DiceSystem(systemId, sys.name, "default", "Arcane Dice Forge");
+        const system = new DiceSystem(systemId, sys.name, "default", "Arcane Dice Forge: Glowing Faces");
         system.registerProcessMaterialCallback((diceType, material) => trackFaceMaterial(material));
+        system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, (e) => armCrit(e.dice, "face"));
+        system.on(DiceSystem.DICE_EVENT_TYPE.RESULT, (e) => fireCrit(e.dice));
         dice3d.addSystem(system, "default");
       } else {
         dice3d.addSystem({ id: systemId, name: sys.name, group: "Arcane Dice Forge" }, "default");
       }
 
-      for (const [type, labels] of Object.entries(DICE_LABELS)) {
+      for (const [type, baseLabels] of Object.entries(DICE_LABELS)) {
+        const labels = withCritFaces(type, baseLabels, sysFaces);
         const preset = {
           type,
           system: systemId,
@@ -278,49 +429,28 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
       }
     }
 
-    // ---- liquid core systems (animated shader)
+    // ---- liquid core systems (animated shader), with and without objects inside
+    let liquidCount = 0;
     if (DiceSystem) {
-      for (const set of LIQUID_SETS) {
-        const systemId = `cgd-liquid-${set.key}`;
-        const colorsetId = `cgd_liquid_${set.key}`;
-        await dice3d.addColorset({
-          name: colorsetId,
-          description: `${set.name} (system default)`,
-          category: CATEGORY,
-          foreground: set.label,
-          background: set.shell,
-          outline: "#000000",
-          edge: set.shell,
-          texture: "none",
-          material: set.material,
-          font: FONT,
-          visibility: "hidden"
-        });
-
-        const system = new DiceSystem(systemId, `Liquid Core: ${set.name}`, "default", "Arcane Dice Forge");
-        addLiquidSettings(system, set.core);
-        system.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
-          const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings) });
-          if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
-        });
-        dice3d.addSystem(system, "default");
-
-        for (const [type, labels] of Object.entries(DICE_LABELS)) {
-          dice3d.addDicePreset({
-            type,
-            system: systemId,
-            colorset: colorsetId,
-            font: FONT,
-            labels,
-            emissive: 0xffffff,
-            emissiveIntensity: 0.6,
-            scaleModifier: sizeOf(type)
-          });
-        }
+      const all = [
+        ...LIQUID_SETS.map((set) => ({ ...set, group: "Arcane Dice Forge: Liquid Cores", font: FONT, own: PATTERN_CRIT[set.core.pattern] })),
+        ...INCLUSION_SETS.map((set) => ({ ...set, material: "glass", own: [set.crit.hi, set.crit.lo] }))
+      ];
+      for (const set of all) {
+        await registerLiquidSet(dice3d, DiceSystem, set);
+        liquidCount++;
+      }
+      // nat 20 / nat 1 burst effects
+      try {
+        const { DiceSFX } = await import(new URL("../../dice-so-nice/api.js", import.meta.url).href);
+        for (const cls of makeSfxClasses(DiceSFX)) dice3d.addSFXMode(cls);
+        dice3d.addSFXDefaults?.(SFX_DEFAULTS);
+      } catch (err) {
+        console.warn(`${MODULE_ID} | special effects not registered`, err);
       }
     }
 
-    console.log(`${MODULE_ID} | registered ${COLORSETS.length + FORGE_COLORSETS.length} themes, ${GLOW_SYSTEMS.length} glowing systems, ${DiceSystem ? LIQUID_SETS.length : 0} liquid-core systems`);
+    console.log(`${MODULE_ID} | registered ${COLORSETS.length + FORGE_COLORSETS.length} themes, ${GLOW_SYSTEMS.length} glowing systems, ${liquidCount} liquid-core systems`);
   } catch (err) {
     console.error(`${MODULE_ID} | failed to register dice`, err);
   }

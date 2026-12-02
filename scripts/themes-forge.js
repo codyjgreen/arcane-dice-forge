@@ -20,7 +20,23 @@ export const FORGE_FONTS = {
   "Audiowide": "Audiowide-Regular.ttf",
   "Black Ops One": "BlackOpsOne-Regular.ttf",
   "Pirata One": "PirataOne-Regular.ttf",
-  "UnifrakturCook": "UnifrakturCook-Bold.ttf"
+  "UnifrakturCook": "UnifrakturCook-Bold.ttf",
+  "Creepster": "Creepster-Regular.ttf",
+  "Nosifer": "Nosifer-Regular.ttf",
+  "Butcherman": "Butcherman-Regular.ttf",
+  "Griffy": "Griffy-Regular.ttf",
+  "MedievalSharp": "MedievalSharp.ttf",
+  "New Rocker": "NewRocker-Regular.ttf",
+  "Uncial Antiqua": "UncialAntiqua-Regular.ttf",
+  "Cinzel Decorative": "CinzelDecorative-Bold.ttf",
+  "Orbitron": "Orbitron.ttf",
+  "Henny Penny": "HennyPenny-Regular.ttf",
+  "Macondo": "Macondo-Regular.ttf",
+  "Grenze Gotisch": "GrenzeGotisch.ttf",
+  "Fredericka the Great": "FrederickatheGreat-Regular.ttf",
+  "Rye": "Rye-Regular.ttf",
+  "Eagle Lake": "EagleLake-Regular.ttf",
+  "Mystery Quest": "MysteryQuest-Regular.ttf"
 };
 
 /** Register bundled fonts with Foundry (call from the init hook). */

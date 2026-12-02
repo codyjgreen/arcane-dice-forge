@@ -1,8 +1,8 @@
 {
   "id": "arcane-dice-forge",
   "title": "Arcane Dice Forge",
-  "description": "A huge Dice So Nice! collection: 120 themes, 32 animated liquid-core dice sets, 10 glowing-face sets, live sliders for animation speed, glow and pulse, oversized dice and Fate Marks.",
-  "version": "4.0.0",
+  "description": "A huge Dice So Nice! collection: 146 animated dice sets (104 with things floating inside: blinking eyes, moons, planets, wolves, owls, roses, crystals...), nat 20 / nat 1 reactions and burst effects, swappable crit faces, 26 fonts, 120 themes, live speed/glow sliders and oversized dice.",
+  "version": "5.0.0",
   "compatibility": {
     "minimum": "13",
     "verified": "14"
@@ -26,5 +26,5 @@
   },
   "url": "https://github.com/codyjgreen/arcane-dice-forge",
   "manifest": "https://github.com/codyjgreen/arcane-dice-forge/releases/latest/download/module.json",
-  "download": "https://github.com/codyjgreen/arcane-dice-forge/releases/download/v4.0.0/module.zip"
+  "download": "https://github.com/codyjgreen/arcane-dice-forge/releases/download/v5.0.0/module.zip"
 }

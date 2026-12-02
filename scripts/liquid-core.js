@@ -30,6 +30,28 @@ export function advanceClock(dtSeconds) {
 }
 const PATTERN_INDEX = Object.fromEntries(Object.keys(PATTERNS).map((k, i) => [k, i]));
 
+/** Objects that can float inside the liquid. Sprites use the icon atlas (textures/icons/atlas.png). */
+export const INCLUSIONS = {
+  none: "Nothing",
+  eye: "Blinking eye",
+  eyes: "Cluster of eyes",
+  moon: "Moon with phases",
+  planet: "Ringed planet",
+  sun: "Burning sun",
+  heart: "Beating heart",
+  crystal: "Crystal cluster",
+  d20: "Tiny spinning d20",
+  ring: "Spinning ring",
+  eclipse: "Eclipse",
+  sprite: "Floating silhouette",
+  orbit: "Orbiting silhouettes"
+};
+const INCLUSION_INDEX = Object.fromEntries(Object.keys(INCLUSIONS).map((k, i) => [k, i]));
+export const EYE_PUPILS = { round: 0, slit: 1, goat: 2 };
+
+/** The icon atlas texture (set once by the host: Foundry module or preview). */
+export const SPRITES = { texture: null, index: {} };
+
 export const DEFAULT_PARAMS = {
   pattern: "swirl",
   colorA: "#2a0010",
@@ -38,7 +60,15 @@ export const DEFAULT_PARAMS = {
   speed: 100,     // %
   coreSize: 80,   // % of the die
   density: 100,   // %
-  glow: 70        // %
+  glow: 70,       // %
+  inclusion: "none",
+  incColorA: "#ffffff",
+  incColorB: "#ffffff",
+  incColorC: "#ffffff",
+  incSize: 100,   // %
+  incGlow: 60,    // %
+  incVariant: 0,  // eye pupil (0 round, 1 slit, 2 goat) or icon name for sprites
+  icon: ""
 };
 
 function hexToLinear(hex) {
@@ -64,7 +94,16 @@ export function buildUniforms(params, timeUniform = LIVE.time) {
     cgdSize: { value: Math.min(Math.max(num(p.coreSize, 80) / 100, 0.2), 1.0) },
     cgdDensity: { value: num(p.density, 100) / 100 },
     cgdGlowK: { value: num(p.glow, 70) / 100 },
-    cgdGlobalGlow: LIVE.glow
+    cgdGlobalGlow: LIVE.glow,
+    cgdInc: { value: INCLUSION_INDEX[p.inclusion] ?? 0 },
+    cgdIncA: { value: hexToLinear(p.incColorA) },
+    cgdIncB: { value: hexToLinear(p.incColorB) },
+    cgdIncC: { value: hexToLinear(p.incColorC) },
+    cgdIncSize: { value: num(p.incSize, 100) / 100 },
+    cgdIncGlow: { value: num(p.incGlow, 60) / 100 },
+    cgdIncVar: { value: p.inclusion === "sprite" || p.inclusion === "orbit" ? (SPRITES.index[p.icon] ?? 0) : num(EYE_PUPILS[p.incVariant] ?? p.incVariant, 0) },
+    cgdSprite: { value: SPRITES.texture },
+    cgdHasSprite: { value: SPRITES.texture ? 1 : 0 }
   };
 }
 
@@ -72,12 +111,17 @@ const COMMON = /* glsl */`
 varying vec3 vCgdPos;
 varying vec3 vCgdCam;
 varying float vCgdR;
+varying vec3 vCgdUp;
+varying vec3 vCgdFwd;
 `;
 
 const VERTEX_MAIN = /* glsl */`
 vCgdPos = position;
 vCgdR = max(length(position), 1e-5);
 vCgdCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+mat4 cgdInvMV = inverse(modelViewMatrix);
+vCgdUp = normalize((cgdInvMV * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+vCgdFwd = normalize((cgdInvMV * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 `;
 
 const FRAGMENT_HEAD = /* glsl */`
@@ -91,6 +135,16 @@ uniform float cgdSize;
 uniform float cgdDensity;
 uniform float cgdGlowK;
 uniform float cgdGlobalGlow;
+uniform float cgdInc;
+uniform vec3 cgdIncA;
+uniform vec3 cgdIncB;
+uniform vec3 cgdIncC;
+uniform float cgdIncSize;
+uniform float cgdIncGlow;
+uniform float cgdIncVar;
+uniform sampler2D cgdSprite;
+uniform float cgdHasSprite;
+uniform float cgdCrit;
 
 float cgdH(vec3 p) {
   p = fract(p * 0.3183099 + 0.1);
@@ -198,27 +252,343 @@ vec2 cgdField(vec3 p, float t) {
 
 vec3 cgdPal(float x) {
   vec3 c = mix(cgdColA, cgdColB, smoothstep(0.0, 0.55, x));
-  return mix(c, cgdColC, smoothstep(0.55, 1.0, x));
+  c = mix(c, cgdColC, smoothstep(0.55, 1.0, x));
+  // nat 20: shift toward radiant gold, nat 1: toward blood red
+  c = mix(c, vec3(1.0, 0.78, 0.32) * 1.3, 0.5 * max(cgdCrit, 0.0));
+  c = mix(c, vec3(0.55, 0.0, 0.02), 0.65 * max(-cgdCrit, 0.0));
+  return c;
 }
 
-vec4 cgdMarch() {
+float cgdFlicker() {
+  return 1.0 - 0.75 * max(-cgdCrit, 0.0) * step(0.45, cgdH(vec3(floor(cgdTime * 14.0), 1.0, 2.0)));
+}
+
+/* ---------------- inclusions ---------------- */
+mat3 cgdRotY(float a) { float c = cos(a); float s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+mat3 cgdRotX(float a) { float c = cos(a); float s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+
+// object-space vector -> screen-aligned coords (x right, y up, z toward viewer)
+vec3 cgdFace(vec3 v) {
+  vec3 f = vCgdFwd;
+  vec3 r = normalize(cross(vCgdUp, f));
+  vec3 u = cross(f, r);
+  return vec3(dot(v, r), dot(v, u), dot(v, f));
+}
+
+float cgdDot2(vec2 v) { return dot(v, v); }
+float cgdHeart2(vec2 p) {
+  p.x = abs(p.x);
+  if (p.y + p.x > 1.0) return sqrt(cgdDot2(p - vec2(0.25, 0.75))) - 0.3535534;
+  return sqrt(min(cgdDot2(p - vec2(0.0, 1.0)), cgdDot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+}
+float cgdIco(vec3 p, float r) {
+  vec3 q = abs(p);
+  const float g = 1.618034;
+  float d = dot(q, normalize(vec3(1.0)));
+  d = max(d, dot(q, normalize(vec3(0.0, 1.0 / g, g))));
+  d = max(d, dot(q, normalize(vec3(1.0 / g, g, 0.0))));
+  d = max(d, dot(q, normalize(vec3(g, 0.0, 1.0 / g))));
+  return d - r;
+}
+float cgdHexPrism(vec3 p, vec2 h) {
+  const vec3 k = vec3(-0.8660254, 0.5, 0.57735);
+  p = abs(p);
+  p.xy -= 2.0 * min(dot(k.xy, p.xy), 0.0) * k.xy;
+  vec2 d = vec2(length(p.xy - vec2(clamp(p.x, -k.z * h.x, k.z * h.x), h.x)) * sign(p.y - h.x), p.z - h.y);
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+float cgdCrystal(vec3 p, float r, float h) {
+  float pr = cgdHexPrism(p.xzy, vec2(r, h));
+  float tip = (abs(p.y) + length(p.xz) * 1.1 - h - r * 0.4) * 0.65;
+  return max(pr, tip);
+}
+
+float cgdIncId;
+float cgdSDF(vec3 p, float t) {
+  float s = cgdIncSize;
+  cgdIncId = 0.0;
+  if (cgdInc < 1.5) return length(p) - 0.42 * s;                           // eye
+  if (cgdInc < 2.5) {                                                       // eye cluster
+    float d = 1e5;
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      vec3 c = vec3(cos(fi * 2.094 + t * 0.25), 0.3 * sin(fi * 2.094 + t * 0.4), sin(fi * 2.094 + t * 0.25)) * 0.34 * s;
+      float di = length(p - c) - 0.19 * s;
+      if (di < d) { d = di; cgdIncId = fi; }
+    }
+    return d;
+  }
+  if (cgdInc < 3.5) return length(p) - 0.45 * s;                           // moon
+  if (cgdInc < 4.5) {                                                       // ringed planet
+    float sp = length(p) - 0.28 * s;
+    vec3 q = cgdRotX(0.45) * p;
+    float ring = max(abs(q.y) - 0.008, abs(length(q.xz) - 0.47 * s) - 0.11 * s);
+    if (ring < sp) { cgdIncId = 1.0; return ring; }
+    return sp;
+  }
+  if (cgdInc < 5.5) return length(p) - 0.34 * s;                           // sun
+  if (cgdInc < 6.5) {                                                       // heart
+    float beat = 1.0 + (0.08 + 0.1 * max(cgdCrit, 0.0)) * pow(abs(sin(t * (2.4 + 3.0 * max(cgdCrit, 0.0)))), 6.0);
+    float k = s * beat * 0.62;
+    vec3 q = cgdFace(p) / k;
+    q.xz = mat2(cos(sin(t * 0.6) * 0.5), -sin(sin(t * 0.6) * 0.5), sin(sin(t * 0.6) * 0.5), cos(sin(t * 0.6) * 0.5)) * q.xz;
+    q.y += 0.55;
+    float d2 = cgdHeart2(q.xy);
+    vec2 w = vec2(d2, abs(q.z));
+    float d3 = min(max(w.x, w.y - 0.16), 0.0) + length(max(w - vec2(0.0, 0.16), 0.0)) - 0.07;
+    return d3 * k;
+  }
+  if (cgdInc < 7.5) {                                                       // crystal cluster
+    vec3 q = cgdRotY(t * 0.3) * p / (s * 1.45);
+    q.y += 0.25;
+    float d = cgdCrystal(q, 0.11, 0.42);
+    for (int i = 0; i < 4; i++) {
+      float a = float(i) * 1.5708 + 0.4;
+      vec3 c = cgdRotY(a) * cgdRotX(0.55) * (q - vec3(cos(a), 0.0, sin(a)) * 0.05);
+      float di = cgdCrystal(c - vec3(0.0, 0.12, 0.0), 0.075 + 0.02 * float(i % 2), 0.28);
+      if (di < d) { d = di; cgdIncId = 1.0 + float(i); }
+    }
+    return d * s * 1.45;
+  }
+  if (cgdInc < 8.5) {                                                       // tiny d20
+    vec3 q = cgdRotY(t * 0.7) * cgdRotX(t * 0.45) * p;
+    return cgdIco(q, 0.3 * s);
+  }
+  if (cgdInc < 9.5) {                                                       // ring
+    vec3 q = cgdRotY(t * 0.8) * cgdRotX(1.1 + 0.3 * sin(t * 0.4)) * p;
+    vec2 w = vec2(length(q.xz) - 0.34 * s, q.y);
+    return length(w * vec2(1.0, 1.6)) / 1.6 - 0.06 * s;
+  }
+  // eclipse: a dark moon drifting in front of a sun
+  vec3 f = vCgdFwd;
+  vec3 side = normalize(cross(vCgdUp, f));
+  float sun = length(p + f * 0.18) - 0.33 * s;
+  float moon = length(p - f * 0.14 - side * sin(t * 0.22) * 0.22 * s) - 0.31 * s;
+  if (moon < sun) { cgdIncId = 1.0; return moon; }
+  return sun;
+}
+
+vec3 cgdNormal(vec3 p, float t) {
+  const vec2 e = vec2(0.002, 0.0);
+  return normalize(vec3(cgdSDF(p + e.xyy, t) - cgdSDF(p - e.xyy, t),
+                        cgdSDF(p + e.yxy, t) - cgdSDF(p - e.yxy, t),
+                        cgdSDF(p + e.yyx, t) - cgdSDF(p - e.yyx, t)));
+}
+
+vec3 cgdEyeCenter(float id, float t) {
+  if (cgdInc < 1.5) return vec3(0.0);
+  float s = cgdIncSize;
+  return vec3(cos(id * 2.094 + t * 0.25), 0.3 * sin(id * 2.094 + t * 0.4), sin(id * 2.094 + t * 0.25)) * 0.34 * s;
+}
+
+// shade an eye; returns colour, writes glow
+vec3 cgdEye(vec3 n, float t, float phase, inout vec3 emi) {
+  vec3 f = cgdFace(n);
+  float calm = 1.0 - abs(cgdCrit);
+  vec2 wander = vec2(sin(t * 0.7 + phase * 3.1), sin(t * 0.53 + phase * 1.7) * 0.6) * 0.32 * calm;
+  vec3 g = normalize(vec3(wander, 1.0));
+  float c = dot(f, g);
+  float bt = fract(t * 0.21 + phase * 0.37);
+  float blink = smoothstep(0.0, 0.025, bt) * (1.0 - smoothstep(0.035, 0.07, bt));
+  float closure = clamp(blink * calm + max(-cgdCrit, 0.0), 0.0, 1.0);
+  float open = mix(0.6, -0.06, closure) + max(cgdCrit, 0.0) * 0.3;
+  vec3 skin = mix(cgdIncB * 0.06, vec3(0.025, 0.02, 0.02), 0.6);
+  if (f.z < 0.02 || f.y > open || f.y < -open * 0.8) {
+    float crease = smoothstep(0.05, 0.0, abs(f.y - open)) * 0.6;
+    return skin + crease * 0.05;
+  }
+  vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), g));
+  vec3 u = cross(g, r);
+  float pu = dot(f, r);
+  float pv = dot(f, u);
+  float irisEdge = 0.78;
+  vec3 col = cgdIncC;                                                       // sclera
+  col *= 0.85 + 0.15 * smoothstep(0.2, 0.8, c);
+  col = mix(col, vec3(0.6, 0.05, 0.05), smoothstep(0.6, 0.0, c) * 0.35 * cgdN(f * 18.0)); // veins
+  if (c > irisEdge) {
+    float rr = (1.0 - c) / (1.0 - irisEdge);
+    float streak = 0.5 + 0.5 * sin(atan(pv, pu) * 22.0 + cgdN(f * 30.0) * 4.0);
+    vec3 iris = mix(cgdIncB, cgdIncA, rr) * (0.7 + 0.5 * streak);
+    iris *= smoothstep(1.0, 0.82, rr) * 0.7 + 0.3;                         // dark limbal ring
+    float pupil;
+    float dil = 1.0 - 0.45 * max(cgdCrit, 0.0);
+    if (cgdIncVar < 0.5) pupil = step(rr, 0.42 * dil);
+    else if (cgdIncVar < 1.5) pupil = step(abs(pu) * 9.0 / dil + abs(pv) * 0.6, 0.12 * 9.0 * (1.0 - rr) + 0.05);
+    else pupil = step(abs(pv) * 9.0 / dil + abs(pu) * 0.6, 0.12 * 9.0 * (1.0 - rr) + 0.05);
+    col = mix(iris, vec3(0.01), pupil);
+    emi += iris * (1.0 - pupil) * cgdIncGlow * 1.4;
+  }
+  return col;
+}
+
+vec3 cgdShadeInc(vec3 p, vec3 n, vec3 rd, float t, inout vec3 emi) {
+  vec3 L = normalize(vCgdFwd + vCgdUp * 0.8 + cross(vCgdUp, vCgdFwd) * 0.3);
+  float dif = 0.35 + 0.65 * max(dot(n, L), 0.0);
+  float spec = pow(max(dot(reflect(-L, n), -rd), 0.0), 40.0);
+  float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+  vec3 col;
+  if (cgdInc < 2.5) {
+    vec3 c0 = cgdEyeCenter(cgdIncId, t);
+    col = cgdEye(normalize(p - c0), t, cgdIncId, emi) * dif + spec * 0.9;
+    return col;
+  }
+  if (cgdInc < 3.5) {                                                       // moon phases
+    vec3 q = cgdRotY(t * 0.1) * n;
+    float cr = cgdF(q * 5.0);
+    vec3 base = mix(cgdIncB, cgdIncA, smoothstep(0.3, 0.75, cr));
+    vec3 ld = normalize(cgdRotY(t * 0.22) * cross(vCgdUp, vCgdFwd) * 1.0 + vCgdFwd * 0.25);
+    float lit = smoothstep(-0.08, 0.18, dot(n, ld));
+    emi += base * lit * cgdIncGlow * 0.6;
+    return mix(base * 0.04, base * (0.6 + 0.4 * dif), lit) + cgdIncC * rim * 0.25;
+  }
+  if (cgdInc < 4.5) {                                                       // planet
+    if (cgdIncId > 0.5) {
+      vec3 q = cgdRotX(0.45) * p;
+      float rr = length(q.xz) / max(cgdIncSize, 0.01);
+      vec3 rc = cgdIncC * (0.6 + 0.4 * sin(rr * 90.0));
+      emi += rc * cgdIncGlow * 0.4;
+      return rc * dif;
+    }
+    vec3 q = cgdRotY(t * 0.5) * n;
+    float band = 0.5 + 0.5 * sin(q.y * 22.0 + cgdN(q * 4.0) * 3.0);
+    vec3 base = mix(cgdIncA, cgdIncB, band);
+    emi += base * cgdIncGlow * 0.35;
+    return base * dif + spec * 0.4;
+  }
+  if (cgdInc < 5.5) {                                                       // sun
+    float surf = cgdF(n * 5.0 + vec3(t * 0.4, t * 0.2, 0.0));
+    vec3 base = mix(cgdIncA, cgdIncB, smoothstep(0.3, 0.8, surf));
+    emi += base * cgdIncGlow * 2.0;
+    return base;
+  }
+  if (cgdInc < 6.5) {                                                       // heart
+    vec3 base = mix(cgdIncA, cgdIncB, 0.5 + 0.5 * cgdFace(n).y);
+    emi += cgdIncA * cgdIncGlow * (0.6 + 0.6 * pow(abs(sin(t * 2.4)), 6.0));
+    return base * dif + spec * 0.8 + cgdIncC * rim * 0.4;
+  }
+  if (cgdInc < 7.5) {                                                       // crystals
+    vec3 base = mix(cgdIncA, cgdIncB, fract(cgdIncId * 0.37) );
+    float facet = 0.6 + 0.4 * abs(dot(n, L));
+    emi += base * cgdIncGlow * 0.9;
+    return base * facet + cgdIncC * rim * 0.8 + spec;
+  }
+  if (cgdInc < 8.5) {                                                       // tiny d20
+    vec3 base = cgdIncA * (0.55 + 0.45 * dif);
+    emi += cgdIncB * cgdIncGlow * 0.4;
+    return base + spec * cgdIncC + rim * cgdIncB * 0.4;
+  }
+  if (cgdInc < 9.5) {                                                       // ring
+    emi += cgdIncB * cgdIncGlow * 0.5;
+    return cgdIncA * (0.35 + 0.65 * dif) + spec * 1.2 + rim * cgdIncC * 0.5;
+  }
+  // eclipse
+  if (cgdIncId > 0.5) return vec3(0.0) + rim * cgdIncC * 1.5;
+  emi += cgdIncA * cgdIncGlow * 2.0;
+  return cgdIncA;
+}
+
+// screen-facing silhouette at centre c (in face coords). returns alpha, writes colour
+float cgdSpriteHit(vec3 rof, vec3 rdf, vec3 c, float size, float flip, float t, out vec3 col, out float tp, inout vec3 emi) {
+  col = vec3(0.0);
+  tp = (c.z - rof.z) / rdf.z;
+  if (tp < 0.0) return 0.0;
+  vec2 h = (rof + rdf * tp).xy - c.xy;
+  float sway = sin(t * 0.9 + c.x * 3.0) * 0.12;
+  h = mat2(cos(sway), -sin(sway), sin(sway), cos(sway)) * h;
+  vec2 uv = h / size;
+  uv.x *= flip;
+  if (abs(uv.x) > 1.0 || abs(uv.y) > 1.0) return 0.0;
+  vec2 cell = vec2(mod(cgdIncVar, 10.0), floor(cgdIncVar / 10.0));
+  vec2 st = (cell + vec2(uv.x * 0.5 + 0.5, 0.5 - uv.y * 0.5)) / 10.0;
+  float a = textureLod(cgdSprite, st, 0.0).a;
+  float aura = max(textureLod(cgdSprite, st, 2.0).a, textureLod(cgdSprite, st, 3.2).a * 0.8);
+  col = mix(cgdIncB, cgdIncA, uv.y * 0.5 + 0.5);
+  // dark silhouettes get a stronger backlit rim so they read against the liquid
+  float darkness = 1.0 - smoothstep(0.02, 0.25, max(col.r, max(col.g, col.b)));
+  emi += cgdIncC * aura * (1.0 - a) * cgdIncGlow * (1.0 + 1.6 * darkness);
+  emi += col * a * cgdIncGlow * 0.5;
+  return a;
+}
+
+// front-to-back: liquid volume, stopping at the inclusion, which is composited behind the liquid in front of it
+vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
   vec3 ro = vCgdPos / vCgdR;
   vec3 rd = normalize(vCgdPos - vCgdCam);
-  float t = cgdTime * cgdSpeed;
-  const int STEPS = 22;
-  float dt = 2.0 / float(STEPS);
-  float s = dt * (0.35 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
-  vec4 acc = vec4(0.0);
-  for (int i = 0; i < STEPS; i++) {
-    vec3 p = ro + rd * s;
-    s += dt;
-    if (dot(p, p) > 1.0) continue;
-    vec2 f = cgdField(p, t);
-    float a = clamp(f.x * cgdDensity * dt * 2.5, 0.0, 1.0);
-    acc.rgb += (1.0 - acc.a) * a * cgdPal(f.y);
-    acc.a += (1.0 - acc.a) * a;
-    if (acc.a > 0.97) break;
+  float t = cgdTime * cgdSpeed * (1.0 + 1.5 * max(cgdCrit, 0.0));
+  incCol = vec3(0.0);
+  incA = 0.0;
+  incEmi = vec3(0.0);
+
+  float tHit = 3.0;
+  vec3 hitCol = vec3(0.0);
+  vec3 hitEmi = vec3(0.0);
+  float hitA = 0.0;
+  vec3 halo = vec3(0.0);
+  if (cgdInc > 0.5 && cgdInc < 10.5) {
+    float tt = 0.0;
+    float minD = 1e5;
+    for (int i = 0; i < 48; i++) {
+      vec3 p = ro + rd * tt;
+      float d = cgdSDF(p, t);
+      minD = min(minD, d);
+      if (d < 0.002) { tHit = tt; break; }
+      tt += d * 0.9;
+      if (tt > 2.2) break;
+    }
+    if (tHit < 3.0) {
+      vec3 p = ro + rd * tHit;
+      vec3 n = cgdNormal(p, t);
+      hitCol = cgdShadeInc(p, n, rd, t, hitEmi);
+      hitA = 1.0;
+    }
+    float haloK = (cgdInc > 4.5 && cgdInc < 5.5) || cgdInc > 9.5 ? 1.6 : 0.5;
+    halo = cgdIncA * exp(-max(minD, 0.0) * 18.0) * cgdIncGlow * haloK;
+  } else if (cgdInc > 10.5 && cgdHasSprite > 0.5) {
+    vec3 rof = cgdFace(ro);
+    vec3 rdf = cgdFace(rd);
+    if (cgdInc < 11.5) {
+      vec3 c = vec3(0.0, 0.05 * sin(t * 0.8), 0.0);
+      vec3 col; float tp;
+      float a = cgdSpriteHit(rof, rdf, c, 0.5 * cgdIncSize, 1.0, t, col, tp, hitEmi);
+      if (a > 0.02) { tHit = tp; hitCol = col; hitA = a; }
+    } else {
+      for (int i = 0; i < 4; i++) {
+        float ang = t * 0.6 + float(i) * 1.5708;
+        vec3 c = vec3(cos(ang) * 0.48, 0.12 * sin(ang * 2.0 + float(i)), sin(ang) * 0.48) * cgdIncSize;
+        vec3 col; float tp; vec3 e = vec3(0.0);
+        float a = cgdSpriteHit(rof, rdf, c, 0.24 * cgdIncSize, -sign(sin(ang) + 1e-3), t + float(i), col, tp, e);
+        if (a > 0.3 && tp < tHit) { tHit = tp; hitCol = col; hitA = a; hitEmi = e; }
+      }
+    }
   }
+
+  float critK = (1.0 + 1.6 * max(cgdCrit, 0.0)) * cgdFlicker();
+  vec4 acc = vec4(0.0);
+  if (cgdDensity > 0.001) {
+    const int STEPS = 22;
+    float dt = 2.0 / float(STEPS);
+    float s = dt * (0.35 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
+    for (int i = 0; i < STEPS; i++) {
+      if (s > tHit) break;
+      vec3 p = ro + rd * s;
+      s += dt;
+      if (dot(p, p) > 1.0) continue;
+      vec2 f = cgdField(p, t);
+      float a = clamp(f.x * cgdDensity * dt * 2.5 * (1.0 + 0.6 * max(-cgdCrit, 0.0)), 0.0, 1.0);
+      acc.rgb += (1.0 - acc.a) * a * cgdPal(f.y);
+      acc.a += (1.0 - acc.a) * a;
+      if (acc.a > 0.97) break;
+    }
+  }
+  if (hitA > 0.0) {
+    vec3 tint = mix(vec3(1.0), vec3(1.0, 0.85, 0.5), 0.4 * max(cgdCrit, 0.0));
+    tint = mix(tint, vec3(1.0, 0.25, 0.2), 0.6 * max(-cgdCrit, 0.0));
+    incCol = hitCol * tint;
+    incA = hitA * (1.0 - acc.a);
+    incEmi = hitEmi * tint * (1.0 - acc.a) * critK;
+  }
+  incEmi += halo * (1.0 - acc.a) * critK * (1.0 - 0.85 * hitA);
+  acc.rgb *= critK;
   return acc;
 }
 `;
@@ -241,10 +611,14 @@ const FRAGMENT_APPLY = /* glsl */`
       cgdNear = max(cgdNear, 0.6 * smoothstep(0.10, 0.35, max(a2.r, max(a2.g, a2.b))));
     }
   #endif
-  vec4 cgdCore = cgdMarch();
-  float cgdA = cgdCore.a * (1.0 - cgdLabel) * (1.0 - 0.7 * cgdNear);
+  vec3 cgdIncCol; float cgdIncA; vec3 cgdIncEmi;
+  vec4 cgdCore = cgdMarch(cgdIncCol, cgdIncA, cgdIncEmi);
+  float cgdVis = (1.0 - cgdLabel) * (1.0 - 0.7 * cgdNear);
+  float cgdA = cgdCore.a * cgdVis;
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdCore.rgb * 0.35, cgdA * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, cgdIncCol * 0.45, cgdIncA * 0.85 * cgdVis);
   cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * cgdGlobalGlow * (1.0 - 0.6 * cgdNear);
+  cgdGlow += (cgdIncCol * cgdIncA * 0.55 + cgdIncEmi * cgdGlobalGlow) * cgdVis;
   totalEmissiveRadiance += cgdGlow;
 }
 `;
@@ -253,7 +627,7 @@ const FRAGMENT_APPLY = /* glsl */`
  * Patch a three.js shader object (the one passed to onBeforeCompile).
  * @returns {boolean} true if every injection point was found
  */
-export function patchLiquidShader(shader, params, timeUniform) {
+export function patchLiquidShader(shader, params, timeUniform, material = null) {
   let ok = true;
   const replaceOnce = (src, find, repl) => {
     if (!src.includes(find)) { ok = false; return src; }
@@ -261,6 +635,9 @@ export function patchLiquidShader(shader, params, timeUniform) {
   };
 
   Object.assign(shader.uniforms, buildUniforms(params, timeUniform));
+  // per-material crit state (nat 20 = +1, nat 1 = -1), animated by fx.js on cloned materials
+  const crit = material ? (material.userData.adfCrit ??= { value: 0 }) : { value: 0 };
+  shader.uniforms.cgdCrit = crit;
 
   shader.vertexShader = COMMON + replaceOnce(shader.vertexShader, "#include <project_vertex>",
     "#include <project_vertex>\n" + VERTEX_MAIN);

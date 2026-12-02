@@ -9,7 +9,11 @@ const MODULE_ID = "arcane-dice-forge";
 // Glowing-face materials we manage: material -> base emissiveIntensity from its preset.
 const faceMaterials = new Map();
 
+// Dice that rolled a nat 20 / nat 1: material -> { dir: +1|-1, kind, start, base }
+const critMaterials = new Map();
+
 const FX = {
+  critReact: true,
   liquidSpeed: 1,
   liquidGlow: 1,
   faceGlow: 1,
@@ -26,6 +30,15 @@ const SETTINGS = [
 ];
 
 export function registerFxSettings() {
+  game.settings.register(MODULE_ID, "fx-crit-react", {
+    name: "Nat 20 / nat 1: dice react",
+    hint: "On a natural 20 the die flares gold (eyes open wide, hearts race); on a natural 1 it turns blood red and flickers (eyes shut). Arcane Dice Forge dice sets only.",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: (v) => { FX.critReact = !!v; }
+  });
   for (const [key, name, hint, field, def, min, max, step] of SETTINGS) {
     game.settings.register(MODULE_ID, key, {
       name, hint,
@@ -40,6 +53,7 @@ export function registerFxSettings() {
 }
 
 export function loadFxSettings() {
+  try { FX.critReact = game.settings.get(MODULE_ID, "fx-crit-react") !== false; } catch { /* default */ }
   for (const [key, , , field, def] of SETTINGS) {
     let v = def;
     try { v = Number(game.settings.get(MODULE_ID, key)); } catch { /* not registered yet */ }
@@ -50,6 +64,52 @@ export function loadFxSettings() {
 
 function applyStatic() {
   LIVE.speed = FX.liquidSpeed;
+}
+
+/**
+ * Called on SPAWN for dice of our systems. Dice So Nice already knows the result, so a d20 that
+ * will show 20 or 1 gets its own material copy (materials are otherwise shared between dice).
+ */
+export function armCrit(dicemesh, kind) {
+  if (!FX.critReact || !dicemesh?.material || Array.isArray(dicemesh.material)) return;
+  const type = dicemesh.notation?.type ?? dicemesh.shape;
+  if (type !== "d20") return;
+  const result = parseInt(dicemesh.forcedResult);
+  const dir = result === 20 ? 1 : result === 1 ? -1 : 0;
+  if (!dir) return;
+  const orig = dicemesh.material;
+  let mat;
+  try { mat = orig.clone(); } catch (err) { console.warn("arcane-dice-forge | crit reaction skipped", err); return; }
+  mat.onBeforeCompile = orig.onBeforeCompile;
+  mat.customProgramCacheKey = orig.customProgramCacheKey;
+  mat.userData.adfCrit = { value: 0 };
+  dicemesh.material = mat;
+  const base = faceMaterials.get(orig) ?? orig.emissiveIntensity ?? 1;
+  critMaterials.set(mat, { dir, kind, start: 0, base, created: performance.now() });
+  dicemesh.userData.adfCritMaterial = mat;
+}
+
+/** Called on RESULT: start the reaction once the die has landed. */
+export function fireCrit(dicemesh) {
+  const mat = dicemesh?.userData?.adfCritMaterial;
+  const entry = mat && critMaterials.get(mat);
+  if (entry && !entry.start) entry.start = performance.now();
+}
+
+function updateCrits(now, wave) {
+  for (const [mat, e] of critMaterials) {
+    if (now - e.created > 60000) { critMaterials.delete(mat); continue; }
+    if (!e.start) continue;
+    const p = Math.min((now - e.start) / 600, 1);
+    const ease = p * p * (3 - 2 * p);
+    if (e.kind === "liquid") {
+      mat.userData.adfCrit.value = e.dir * ease;
+    } else {
+      const k = FX.faceGlow * wave;
+      if (e.dir > 0) mat.emissiveIntensity = e.base * k * (1 + ease * (2.2 + 0.8 * Math.sin(now / 90)));
+      else mat.emissiveIntensity = e.base * k * Math.max(0.08, 1 - ease * 0.9) * (Math.random() < 0.15 * ease ? 2.5 : 1);
+    }
+  }
 }
 
 /** Called from a glowing-face DiceSystem's processMaterial callback. */
@@ -76,6 +136,7 @@ export function startFxLoop() {
       const k = FX.faceGlow * wave;
       for (const [mat, base] of faceMaterials) mat.emissiveIntensity = base * k;
     }
+    if (critMaterials.size) updateCrits(now, wave);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
