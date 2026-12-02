@@ -16,7 +16,7 @@
  * (on by default when Foundry's performance mode is High or Maximum).
  */
 
-import { PATTERNS, INCLUSIONS, EYE_PUPILS, SPRITES, patchLiquidShader } from "./liquid-core.js";
+import { PATTERNS, INCLUSIONS, EYE_PUPILS, MOTIONS, SPRITES, patchLiquidShader } from "./liquid-core.js";
 import { LIQUID_SETS } from "./liquid-sets.js";
 import { FORGE_TEXTURES, FORGE_COLORSETS, registerForgeFonts } from "./themes-forge.js";
 import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial, armCrit, fireCrit } from "./fx.js";
@@ -268,6 +268,10 @@ function addLiquidSettings(system, core) {
   system.addSettingColor({ id: "incColorC", name: "Object accent", defaultValue: core.incColorC ?? "#ffffff" });
   system.addSettingRange({ id: "incSize", name: "Object size", defaultValue: core.incSize ?? 100, min: 40, max: 160, step: 5 });
   system.addSettingRange({ id: "incGlow", name: "Object glow", defaultValue: core.incGlow ?? 60, min: 0, max: 200, step: 5 });
+  system.addSettingSelect({ id: "incMotion", name: "Silhouette motion", defaultValue: core.incMotion ?? "float", options: MOTIONS });
+  system.addSettingSelect({ id: "incHi", name: "Nat 20: silhouette turns into", defaultValue: core.incHi ?? "", options: { "": "No change", ...ICON_OPTIONS } });
+  system.addSettingSelect({ id: "incLo", name: "Nat 1: silhouette turns into", defaultValue: core.incLo ?? "", options: { "": "No change", ...ICON_OPTIONS } });
+  system.addSettingSelect({ id: "incLoCount", name: "Nat 1: how many", defaultValue: String(core.incLoCount ?? 1), options: { 1: "One", 2: "Two" } });
 }
 
 const ICON_OPTIONS = Object.fromEntries(Object.keys(ICON_INDEX).sort().map((k) => [k, k.replace(/-/g, " ")]));

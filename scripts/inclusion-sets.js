@@ -16,17 +16,19 @@ export const GROUPS = {
   eyes: "Arcane Dice Forge: Eyes & Horrors",
   sky: "Arcane Dice Forge: Celestial",
   beasts: "Arcane Dice Forge: Creatures",
-  relics: "Arcane Dice Forge: Relics & Nature"
+  relics: "Arcane Dice Forge: Relics & Nature",
+  fun: "Arcane Dice Forge: Just for Fun"
 };
 
-const S = (key, name, group, font, shell, label, core, inc, crit) => ({
+const S = (key, name, group, font, shell, label, core, inc, crit, extra = {}) => ({
   key, name, group: GROUPS[group], font, shell, label,
   core: {
     pattern: core[0], colorA: core[1], colorB: core[2], colorC: core[3],
     density: core[4], glow: core[5], speed: core[6] ?? 80, coreSize: 90,
     inclusion: inc[0],
     ...(inc[0] === "sprite" || inc[0] === "orbit" ? { icon: inc[1] } : { incVariant: inc[1] }),
-    incColorA: inc[2], incColorB: inc[3], incColorC: inc[4], incSize: inc[5] ?? 100, incGlow: inc[6] ?? 60
+    incColorA: inc[2], incColorB: inc[3], incColorC: inc[4], incSize: inc[5] ?? 100, incGlow: inc[6] ?? 60,
+    ...extra
   },
   crit: { hi: crit[0], lo: crit[1] }
 });
@@ -246,5 +248,12 @@ export const INCLUSION_SETS = [
   S("lightningjar", "Lightning in a Jar", "relics", "Orbitron", "#02020a", "#f0f8ff",
     ["storm", "#0b1a3a", "#3a7bff", "#e8f4ff", 45, 50, 110], ["sprite", "lightning-helix", "#ffffff", "#80c0ff", "#80d0ff", 100, 100], ["lightning-helix", "cracked-glass"]),
   S("fistoffury", "Fist of Fury", "relics", "Black Ops One", "#0a0200", "#fff0d8",
-    ["fire", "#3a0a00", "#ff4a00", "#ffd040", 40, 50, 100], ["sprite", "fist", "#ffd040", "#ff6a00", "#ff8a20", 100, 80], ["fist", "sword-break"])
+    ["fire", "#3a0a00", "#ff4a00", "#ffd040", 40, 50, 100], ["sprite", "fist", "#ffd040", "#ff6a00", "#ff8a20", 100, 80], ["fist", "sword-break"]),
+
+  // ------------------------------------------------------------ Just for Fun
+  // The bird: taunts while it rolls, turns into a thumbs up on a nat 20, doubles down on a nat 1.
+  S("flipthebird", "Flip the Bird", "fun", "Black Ops One", "#0a0010", "#ffffff",
+    ["swirl", "#1a0030", "#ff2a8a", "#ffd0f0", 40, 50, 90], ["sprite", "middle-finger", "#ffe0f0", "#ff4aa8", "#ff3a9a", 110, 80],
+    ["thumb-up", "middle-finger"],
+    { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" })
 ];

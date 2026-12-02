@@ -27,6 +27,9 @@ Silhouettes inside the dice and the nat 20 / nat 1 face icons are from **[game-i
 licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They were rasterised and recoloured
 by `tools/build_icons.mjs`. Thanks to:
 
+- **Delapouite**: thumb-up, thumb-down (used by Flip the Bird)
+- The middle finger is original art made for this module (`tools/icons-custom/middle-finger.svg`, MIT).
+
 - **Lorc**: anchor, ankh, barbed-star, bee, broadsword, broken-skull, butterfly, candle-flame, cat, clover, coffin, comet-spark, cracked-glass, crossed-swords, crown, crowned-skull, crystal-ball, cursed-star, dragon-head, dragon-spiral, dragonfly, dripping-blade, feather, fire-ring, fist, fox-head, frog, ghost, heart-organ, heartburn, hourglass, imp, jellyfish, laurel-crown, lightning-helix, lion, lotus, maple-leaf, moon, mushroom-gills, oak, octopus, owl, potion-ball, raven, ringed-planet, rose, rune-stone, salamander, scarab-beetle, scorpion, sea-dragon, shark-jaws, skeleton-key, snail, snowflake-1, sprout, stag-head, star-swirl, sun, sunrise, sword-break, tear-tracks, tentacle-strike, tombstone, tribal-mask, triple-skulls, turtle, witch-flight, wizard-staff, wolf-head, wolf-howl
 - **Delapouite**: bat, cobra, dice-twenty-faces-one, dice-twenty-faces-twenty, eye-of-horus, fairy, moon-bats, plant-roots, rabbit, seahorse, sparkles, spell-book, trophy-cup, unicorn, vampire-dracula, yin-yang
 - **Skoll**: evil-eyes, pentacle

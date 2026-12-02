@@ -11,6 +11,9 @@ A big add-on collection for **[Dice So Nice!](https://foundryvtt.com/packages/di
   Doom Smoke and Cursed Cracks
 - **Swappable crit faces**: every set has themed icons on its 20 and 1 (a wolf set shows a howling wolf,
   the dragon's eye shows a dragon and a broken sword...), or pick one style for all of them
+- **Flip the Bird**: a middle finger taunting inside the die that spins into a thumbs up on a nat 20 and
+  doubles down into two fingers on a nat 1. Any silhouette set can do this: set *Nat 20 / Nat 1: silhouette
+  turns into* and *Silhouette motion* in the set's gear menu
 - **26 bundled fonts** (gothic, creepy, celestial, whimsical)
 
 - **120 themes**: gems and crystal, dragonscale and creatures, gothic, metals, stone and wood, arcane tech, candy and whimsy, seasons, elemental
@@ -19,6 +22,8 @@ A big add-on collection for **[Dice So Nice!](https://foundryvtt.com/packages/di
 - **Live FX sliders**: animation speed, glow strength and a breathing glow pulse, with no reload needed
 - **Oversized dice**: a size slider per die type, for a giant d20 and the like
 - **Fate Marks**: † on a 1 and ☀ on the highest face, with any theme
+
+![Flip the Bird](previews/flip-the-bird.gif)
 
 ![Things inside the dice](previews/inclusions.gif)
 

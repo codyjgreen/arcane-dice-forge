@@ -68,8 +68,13 @@ export const DEFAULT_PARAMS = {
   incSize: 100,   // %
   incGlow: 60,    // %
   incVariant: 0,  // eye pupil (0 round, 1 slit, 2 goat) or icon name for sprites
-  icon: ""
+  icon: "",
+  incHi: "",      // floating silhouette turns into this icon on a nat 20 ("" = no change)
+  incLo: "",      // ...and into this one on a nat 1
+  incLoCount: 1,  // 2 = the nat 1 icon appears twice
+  incMotion: "float" // "float" (gentle drift) or "taunt" (wag, pump and jab)
 };
+export const MOTIONS = { float: "Gentle float", taunt: "Taunt (wag, pump, jab)" };
 
 function hexToLinear(hex) {
   const h = String(hex || "#000000").replace("#", "").padEnd(6, "0");
@@ -102,6 +107,10 @@ export function buildUniforms(params, timeUniform = LIVE.time) {
     cgdIncSize: { value: num(p.incSize, 100) / 100 },
     cgdIncGlow: { value: num(p.incGlow, 60) / 100 },
     cgdIncVar: { value: p.inclusion === "sprite" || p.inclusion === "orbit" ? (SPRITES.index[p.icon] ?? 0) : num(EYE_PUPILS[p.incVariant] ?? p.incVariant, 0) },
+    cgdIncHi: { value: p.incHi && SPRITES.index[p.incHi] !== undefined ? SPRITES.index[p.incHi] : -1 },
+    cgdIncLo: { value: p.incLo && SPRITES.index[p.incLo] !== undefined ? SPRITES.index[p.incLo] : -1 },
+    cgdIncLoCount: { value: num(p.incLoCount, 1) },
+    cgdIncMotion: { value: p.incMotion === "taunt" ? 1 : 0 },
     cgdSprite: { value: SPRITES.texture },
     cgdHasSprite: { value: SPRITES.texture ? 1 : 0 }
   };
@@ -142,6 +151,10 @@ uniform vec3 cgdIncC;
 uniform float cgdIncSize;
 uniform float cgdIncGlow;
 uniform float cgdIncVar;
+uniform float cgdIncHi;
+uniform float cgdIncLo;
+uniform float cgdIncLoCount;
+uniform float cgdIncMotion;
 uniform sampler2D cgdSprite;
 uniform float cgdHasSprite;
 uniform float cgdCrit;
@@ -488,17 +501,17 @@ vec3 cgdShadeInc(vec3 p, vec3 n, vec3 rd, float t, inout vec3 emi) {
 }
 
 // screen-facing silhouette at centre c (in face coords). returns alpha, writes colour
-float cgdSpriteHit(vec3 rof, vec3 rdf, vec3 c, float size, float flip, float t, out vec3 col, out float tp, inout vec3 emi) {
+float cgdSpriteHit(vec3 rof, vec3 rdf, vec3 c, float size, float flip, float t, float icon, float xs, float tilt, out vec3 col, out float tp, inout vec3 emi) {
   col = vec3(0.0);
   tp = (c.z - rof.z) / rdf.z;
-  if (tp < 0.0) return 0.0;
+  if (tp < 0.0 || xs < 0.04) return 0.0;
   vec2 h = (rof + rdf * tp).xy - c.xy;
-  float sway = sin(t * 0.9 + c.x * 3.0) * 0.12;
+  float sway = sin(t * 0.9 + c.x * 3.0) * 0.12 + tilt;
   h = mat2(cos(sway), -sin(sway), sin(sway), cos(sway)) * h;
   vec2 uv = h / size;
-  uv.x *= flip;
+  uv.x *= flip / xs;
   if (abs(uv.x) > 1.0 || abs(uv.y) > 1.0) return 0.0;
-  vec2 cell = vec2(mod(cgdIncVar, 10.0), floor(cgdIncVar / 10.0));
+  vec2 cell = vec2(mod(icon, 10.0), floor(icon / 10.0));
   vec2 st = (cell + vec2(uv.x * 0.5 + 0.5, 0.5 - uv.y * 0.5)) / 10.0;
   float a = textureLod(cgdSprite, st, 0.0).a;
   float aura = max(textureLod(cgdSprite, st, 2.0).a, textureLod(cgdSprite, st, 3.2).a * 0.8);
@@ -547,16 +560,41 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
     vec3 rof = cgdFace(ro);
     vec3 rdf = cgdFace(rd);
     if (cgdInc < 11.5) {
+      // crit transformation: spin edge-on, swap icon halfway, spin back (optionally split in two on a nat 1)
+      float hiOn = step(-0.5, cgdIncHi) * max(cgdCrit, 0.0);
+      float loOn = step(-0.5, cgdIncLo) * max(-cgdCrit, 0.0);
+      float tr = max(hiOn, loOn);
+      float xs = abs(cos(tr * 3.14159));
+      float icon = tr > 0.5 ? (hiOn > 0.0 ? cgdIncHi : cgdIncLo) : cgdIncVar;
+      float size = 0.5 * cgdIncSize;
+      float tilt = 0.0;
       vec3 c = vec3(0.0, 0.05 * sin(t * 0.8), 0.0);
+      if (cgdIncMotion > 0.5) {                                             // taunt
+        tilt = 0.22 * sin(t * 2.3) * (1.0 - tr * 0.6);
+        c.y = 0.07 * abs(sin(t * 3.0));
+        size *= 1.0 + 0.16 * pow(max(sin(t * 1.4), 0.0), 10.0);
+      }
+      bool twin = loOn > 0.5 && cgdIncLoCount > 1.5;
       vec3 col; float tp;
-      float a = cgdSpriteHit(rof, rdf, c, 0.5 * cgdIncSize, 1.0, t, col, tp, hitEmi);
-      if (a > 0.02) { tHit = tp; hitCol = col; hitA = a; }
+      if (!twin) {
+        float a = cgdSpriteHit(rof, rdf, c, size, 1.0, t, icon, xs, tilt, col, tp, hitEmi);
+        if (a > 0.02) { tHit = tp; hitCol = col; hitA = a; }
+      } else {
+        float spread = smoothstep(0.5, 1.0, loOn);
+        for (int k = 0; k < 2; k++) {
+          float sgn = k == 0 ? -1.0 : 1.0;
+          vec3 ck = c + vec3(sgn * 0.27 * spread * cgdIncSize, 0.04 * sin(t * 4.0 + sgn), 0.0);
+          vec3 e = vec3(0.0);
+          float a = cgdSpriteHit(rof, rdf, ck, size * mix(1.0, 0.72, spread), sgn, t, icon, xs, tilt + sgn * 0.28 * spread, col, tp, e);
+          if (a > 0.02 && tp < tHit) { tHit = tp; hitCol = col; hitA = a; hitEmi = e; }
+        }
+      }
     } else {
       for (int i = 0; i < 4; i++) {
         float ang = t * 0.6 + float(i) * 1.5708;
         vec3 c = vec3(cos(ang) * 0.48, 0.12 * sin(ang * 2.0 + float(i)), sin(ang) * 0.48) * cgdIncSize;
         vec3 col; float tp; vec3 e = vec3(0.0);
-        float a = cgdSpriteHit(rof, rdf, c, 0.24 * cgdIncSize, -sign(sin(ang) + 1e-3), t + float(i), col, tp, e);
+        float a = cgdSpriteHit(rof, rdf, c, 0.24 * cgdIncSize, -sign(sin(ang) + 1e-3), t + float(i), cgdIncVar, 1.0, 0.0, col, tp, e);
         if (a > 0.3 && tp < tHit) { tHit = tp; hitCol = col; hitA = a; hitEmi = e; }
       }
     }
