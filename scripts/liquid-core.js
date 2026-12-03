@@ -200,12 +200,12 @@ vec2 cgdField(vec3 p, float t) {
     return vec2(smoothstep(0.40, 0.70, n) * shell, n);
   } else if (cgdPattern < 1.5) {     // spiral galaxy
     float rr = length(p.xz);
-    float a = atan(p.z, p.x);
+    float a = atan(p.z, p.x + 1e-6);
     float arms = 0.5 + 0.5 * cos(2.0 * a - rr * 9.0 + t * 1.2);
     float disk = exp(-p.y * p.y * 60.0);
     float n = cgdF(p * 4.0 + vec3(t * 0.2));
     float core = exp(-r * r * 30.0) * 2.0;
-    float d = (pow(arms, 3.0) * disk * (0.4 + 0.8 * n) + core) * smoothstep(cgdSize, cgdSize * 0.6, rr);
+    float d = (pow(max(arms, 0.0), 3.0) * disk * (0.4 + 0.8 * n) + core) * smoothstep(cgdSize, cgdSize * 0.6, rr);
     float spark = step(0.996, cgdH(floor(p * 30.0))) * disk * 1.5;
     return vec2(d + spark, clamp(core * 0.5 + arms * 0.5 + spark, 0.0, 1.0));
   } else if (cgdPattern < 2.5) {     // lava lamp
@@ -236,7 +236,7 @@ vec2 cgdField(vec3 p, float t) {
   }
   if (cgdPattern > 6.5) {             // vortex
     float rr = length(p.xz);
-    float a = atan(p.z, p.x);
+    float a = atan(p.z, p.x + 1e-6);
     float spiral = 0.5 + 0.5 * sin(a * 3.0 + log(rr + 0.05) * 7.0 - t * 3.0);
     float disk = exp(-p.y * p.y * (18.0 + 30.0 * rr));
     float core = exp(-r * r * 50.0) * 1.5;
@@ -267,7 +267,7 @@ vec3 cgdPal(float x) {
   vec3 c = mix(cgdColA, cgdColB, smoothstep(0.0, 0.55, x));
   c = mix(c, cgdColC, smoothstep(0.55, 1.0, x));
   // nat 20: shift toward radiant gold, nat 1: toward blood red
-  c = mix(c, vec3(1.0, 0.78, 0.32) * 1.3, 0.5 * max(cgdCrit, 0.0));
+  c = mix(c, vec3(1.0, 0.78, 0.32), 0.35 * max(cgdCrit, 0.0));
   c = mix(c, vec3(0.55, 0.0, 0.02), 0.65 * max(-cgdCrit, 0.0));
   return c;
 }
@@ -420,7 +420,7 @@ vec3 cgdEye(vec3 n, float t, float phase, inout vec3 emi) {
   col = mix(col, vec3(0.6, 0.05, 0.05), smoothstep(0.6, 0.0, c) * 0.35 * cgdN(f * 18.0)); // veins
   if (c > irisEdge) {
     float rr = (1.0 - c) / (1.0 - irisEdge);
-    float streak = 0.5 + 0.5 * sin(atan(pv, pu) * 22.0 + cgdN(f * 30.0) * 4.0);
+    float streak = 0.5 + 0.5 * sin(atan(pv, pu + 1e-6) * 22.0 + cgdN(f * 30.0) * 4.0);
     vec3 iris = mix(cgdIncB, cgdIncA, rr) * (0.7 + 0.5 * streak);
     iris *= smoothstep(1.0, 0.82, rr) * 0.7 + 0.3;                         // dark limbal ring
     float pupil;
@@ -442,7 +442,7 @@ vec3 cgdShadeInc(vec3 p, vec3 n, vec3 rd, float t, inout vec3 emi) {
   vec3 col;
   if (cgdInc < 2.5) {
     vec3 c0 = cgdEyeCenter(cgdIncId, t);
-    col = cgdEye(normalize(p - c0), t, cgdIncId, emi) * dif + spec * 0.9;
+    col = cgdEye(normalize(p - c0), t, cgdIncId, emi) * dif + spec * 0.35;
     return col;
   }
   if (cgdInc < 3.5) {                                                       // moon phases
@@ -538,9 +538,14 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
   float hitA = 0.0;
   vec3 halo = vec3(0.0);
   if (cgdInc > 0.5 && cgdInc < 10.5) {
-    float tt = 0.0;
+    float RB = 0.95 * cgdIncSize + 0.05;
+    float bb = dot(ro, rd);
+    float hb = bb * bb - (dot(ro, ro) - RB * RB);
+    float tt = hb > 0.0 ? max(-bb - sqrt(hb), 0.0) : 9.0;
+    float tEnd = hb > 0.0 ? -bb + sqrt(hb) : 0.0;
     float minD = 1e5;
-    for (int i = 0; i < 48; i++) {
+    for (int i = 0; i < 36; i++) {
+      if (tt > tEnd) break;
       vec3 p = ro + rd * tt;
       float d = cgdSDF(p, t);
       minD = min(minD, d);
@@ -600,19 +605,24 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
     }
   }
 
-  float critK = (1.0 + 1.6 * max(cgdCrit, 0.0)) * cgdFlicker();
+  float critK = (1.0 + 0.6 * max(cgdCrit, 0.0)) * cgdFlicker();
   vec4 acc = vec4(0.0);
   if (cgdDensity > 0.001) {
-    const int STEPS = 22;
-    float dt = 2.0 / float(STEPS);
-    float s = dt * (0.35 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
+    const int STEPS = 18;
+    float R = min(cgdSize + 0.08, 1.0);
+    float b = dot(ro, rd);
+    float h = b * b - (dot(ro, ro) - R * R);
+    float s0 = 0.0, s1 = -1.0;
+    if (h > 0.0) { float sh = sqrt(h); s0 = max(-b - sh, 0.0); s1 = min(-b + sh, tHit); }
+    float dt = max(s1 - s0, 0.0) / float(STEPS);
+    float s = s0 + dt * (0.35 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
     for (int i = 0; i < STEPS; i++) {
-      if (s > tHit) break;
+      if (s > s1) break;
       vec3 p = ro + rd * s;
       s += dt;
       if (dot(p, p) > 1.0) continue;
       vec2 f = cgdField(p, t);
-      float a = clamp(f.x * cgdDensity * dt * 2.5 * (1.0 + 0.6 * max(-cgdCrit, 0.0)), 0.0, 1.0);
+      float a = clamp(f.x * cgdDensity * dt * 2.5 * (1.0 + 0.6 * max(-cgdCrit, 0.0)), 0.0, 1.0);  // dt = chord / STEPS
       acc.rgb += (1.0 - acc.a) * a * cgdPal(f.y);
       acc.a += (1.0 - acc.a) * a;
       if (acc.a > 0.97) break;
@@ -643,10 +653,8 @@ const FRAGMENT_APPLY = /* glsl */`
     for (int k = 0; k < 8; k++) {
       float ang = float(k) * 0.7853982;
       vec2 dir = vec2(cos(ang), sin(ang)) * cgdPx;
-      vec3 a1 = texture2D(map, vMapUv + dir * 7.0).rgb;
-      vec3 a2 = texture2D(map, vMapUv + dir * 14.0).rgb;
+      vec3 a1 = texture2D(map, vMapUv + dir * 9.0).rgb;
       cgdNear = max(cgdNear, smoothstep(0.10, 0.35, max(a1.r, max(a1.g, a1.b))));
-      cgdNear = max(cgdNear, 0.6 * smoothstep(0.10, 0.35, max(a2.r, max(a2.g, a2.b))));
     }
   #endif
   vec3 cgdIncCol; float cgdIncA; vec3 cgdIncEmi;
@@ -656,7 +664,7 @@ const FRAGMENT_APPLY = /* glsl */`
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdCore.rgb * 0.35, cgdA * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdIncCol * 0.45, cgdIncA * 0.85 * cgdVis);
   cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * cgdGlobalGlow * (1.0 - 0.6 * cgdNear);
-  cgdGlow += (cgdIncCol * cgdIncA * 0.55 + cgdIncEmi * cgdGlobalGlow) * cgdVis;
+  cgdGlow += (cgdIncCol * cgdIncA * 0.28 + cgdIncEmi * 0.5 * cgdGlobalGlow) * cgdVis;
   totalEmissiveRadiance += cgdGlow;
 }
 `;
@@ -685,9 +693,9 @@ export function patchLiquidShader(shader, params, timeUniform, material = null) 
   fs = replaceOnce(fs, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + FRAGMENT_APPLY);
   // Dice So Nice selective bloom pass: let the core bloom too, not only the numbers.
   fs = fs.replace("gl_FragColor.rgb = emissiveColor.rgb * emissive * totalEmissiveRadiance;",
-    "gl_FragColor.rgb = emissiveColor.rgb * emissive * (totalEmissiveRadiance - cgdGlow) + cgdGlow * 0.45;");
+    "gl_FragColor.rgb = emissiveColor.rgb * emissive * (totalEmissiveRadiance - cgdGlow) + cgdGlow * 0.3;");
   fs = fs.replace(/(if \(globalBloom > 0\.5\) \{[\s\S]*?#else\s*)gl_FragColor\.rgb = vec3\(0\.0\);/,
-    "$1gl_FragColor.rgb = cgdGlow * 0.45;");
+    "$1gl_FragColor.rgb = cgdGlow * 0.3;");
   shader.fragmentShader = fs;
   return ok;
 }

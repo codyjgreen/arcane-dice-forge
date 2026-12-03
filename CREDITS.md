@@ -23,20 +23,19 @@ Go check out the originals:
 - **Dice So Nice!** by Simone Ricciardi and JDW: the engine, its API and its built-in textures. https://gitlab.com/riccisi/foundryvtt-dice-so-nice
 
 ## Icons
-Silhouettes inside the dice and the nat 20 / nat 1 face icons are from **[game-icons.net](https://game-icons.net)**,
-licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). They were rasterised and recoloured
-by `tools/build_icons.mjs`. Thanks to:
+Silhouettes inside the dice, effect/trail particles and the nat 20 / nat 1 face icons come from
+**[game-icons.net](https://game-icons.net)**, licensed [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+They were rasterised and recoloured by `tools/build_icons.mjs`. Thanks to:
 
-- **Delapouite**: thumb-up, thumb-down (used by Flip the Bird)
-- Heart, star and droplet particles plus the middle finger are original art made for this module (`tools/icons-custom/middle-finger.svg`, MIT).
-
-- **Lorc**: anchor, ankh, barbed-star, bee, broadsword, broken-skull, butterfly, candle-flame, cat, clover, coffin, comet-spark, cracked-glass, crossed-swords, crown, crowned-skull, crystal-ball, cursed-star, dragon-head, dragon-spiral, dragonfly, dripping-blade, feather, fire-ring, fist, fox-head, frog, ghost, heart-organ, heartburn, hourglass, imp, jellyfish, laurel-crown, lightning-helix, lion, lotus, maple-leaf, moon, mushroom-gills, oak, octopus, owl, potion-ball, raven, ringed-planet, rose, rune-stone, salamander, scarab-beetle, scorpion, sea-dragon, shark-jaws, skeleton-key, snail, snowflake-1, sprout, stag-head, star-swirl, sun, sunrise, sword-break, tear-tracks, tentacle-strike, tombstone, tribal-mask, triple-skulls, turtle, witch-flight, wizard-staff, wolf-head, wolf-howl
-- **Delapouite**: bat, cobra, dice-twenty-faces-one, dice-twenty-faces-twenty, eye-of-horus, fairy, moon-bats, plant-roots, rabbit, seahorse, sparkles, spell-book, trophy-cup, unicorn, vampire-dracula, yin-yang
+- **Lorc**: acorn, anchor, ankh, barbed-star, bee, broadsword, broken-skull, butterfly, candle-flame, cat, clover, coffin, comet-spark, cracked-glass, crossed-bones, crossed-swords, crown, crowned-skull, crystal-ball, cursed-star, cut-diamond, daisy, dove, dragon-head, dragon-spiral, dragonfly, dripping-blade, emerald, feather, fire-ring, fist, flower-twirl, footprint, fox-head, frog, ghost, glass-heart, heart-organ, heartburn, hourglass, ice-cube, imp, jellyfish, laurel-crown, lightning-arc, lightning-helix, lion, lotus, maple-leaf, moon, mushroom-gills, oak, octopus, owl, paw-print, potion-ball, pumpkin-lantern, rainbow-star, raven, ringed-planet, rose, rune-stone, salamander, scarab-beetle, scorpion, sea-dragon, shark-jaws, skeleton-key, snail, snowflake-1, snowflake-2, sprout, stag-head, star-swirl, sun, sunrise, sword-break, tear-tracks, tentacle-strike, tombstone, tribal-mask, triple-skulls, turtle, witch-flight, wizard-staff, wolf-head, wolf-howl, wrapped-sweet
+- **Delapouite**: bat, candy-canes, cobra, cupcake, dice-twenty-faces-one, dice-twenty-faces-twenty, donut, eye-of-horus, fairy, moon-bats, musical-notes, oak-leaf, pizza-slice, plant-roots, rabbit, seahorse, shamrock, sparkles, spell-book, thumb-down, thumb-up, trophy-cup, two-coins, unicorn, vampire-dracula, yin-yang
 - **Skoll**: evil-eyes, pentacle
 - **Caro Asercion**: axolotl
 - **Carl Olsen**: spider-alt
 - **Sbed**: death-skull
 - **DarkZaitzev**: cauldron
+
+Original art made for this module (MIT, sources in `tools/icons-custom/`): drop, heart, middle-finger, star5.
 
 ## Fonts
 All bundled fonts are licensed under the SIL Open Font License 1.1 (licence texts in `fonts/`):

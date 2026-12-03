@@ -7,7 +7,7 @@
  * timing, render loop and cleanup.
  */
 import { EFFECT_CHOICES, EFFECTS } from "./effects.js";
-import { TRAIL_CHOICES, TrailSystem } from "./trails.js";
+import { TRAIL_CHOICES, TrailSystem, TRAIL_TUNING } from "./trails.js";
 
 const MODULE_ID = "arcane-dice-forge";
 const FLAG = "picks";
@@ -47,6 +47,12 @@ export function registerPickerSettings() {
       onChange: () => publishPicks()
     });
   }
+  game.settings.register(MODULE_ID, "fx-trail-density", {
+    name: "Trail density",
+    hint: "How many trail particles are drawn (100 = normal). Lower it for a subtler trail or on slower computers.",
+    scope: "client", config: true, type: Number, range: { min: 10, max: 300, step: 10 }, default: 100,
+    onChange: (v) => { TRAIL_TUNING.density = Number(v) / 100; }
+  });
   game.settings.register(MODULE_ID, "fx-show-others", {
     name: "Show other players' trails and effects",
     hint: "Turn off to only see your own Arcane Dice Forge trails and effects.",
@@ -57,6 +63,7 @@ export function registerPickerSettings() {
 
 export function initPicker() {
   try { showOthers = game.settings.get(MODULE_ID, "fx-show-others") !== false; } catch { /* default */ }
+  try { TRAIL_TUNING.density = Number(game.settings.get(MODULE_ID, "fx-trail-density")) / 100 || 1; } catch { /* default */ }
   publishPicks();
 }
 
@@ -78,15 +85,18 @@ export function pickerFrame(now) {
     seen.add(dicemesh);
     const owner = dicemesh.options?.owner ?? game.user?.id;
     if (owner !== game.user?.id && !showOthers) continue;
-    const picks = picksFor(owner);
-    if (!picks) continue;
-    dicemesh.userData.adfTrail = picks.trail && picks.trail !== "none" ? picks.trail : null;
-    if (dicemesh.options?.ghost) continue;                       // result unknown to this client
+    const picks = picksFor(owner) ?? {};
+    // per-die overrides from a macro / system: roll.dice[i].options.adfTrail / .adfEffect
+    const ov = dicemesh.options ?? {};
+    const trail = ov.adfTrail ?? picks.trail;
+    dicemesh.userData.adfTrail = trail && trail !== "none" ? trail : null;
+    if (ov.ghost) continue;                                      // result unknown to this client
     const type = dicemesh.notation?.type ?? dicemesh.shape;
     const result = parseInt(dicemesh.forcedResult);
     let fx = picks.fxLand;
     if (type === "d20" && result === 20) fx = picks.fx20;
     else if (type === "d20" && result === 1) fx = picks.fx1;
+    if (ov.adfEffect) fx = ov.adfEffect;
     if (fx && fx !== "none" && EFFECTS[fx]) {
       dicemesh.specialEffects = [...(dicemesh.specialEffects ?? []), { specialEffect: fx, options: {} }];
     }

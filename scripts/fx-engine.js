@@ -159,7 +159,7 @@ void main() {
   else a = (1.0 - abs(vC.x)) * smoothstep(1.0, 0.2, abs(vC.y));
   if (d > 1.0 && uShape < 2.5) discard;
   vec3 col = uRainbow > 0.5 ? adfHue(vSeed.x + vAge * 0.35) : mix(uColA, uColB, uColorBy > 0.5 ? vLife : vSeed.y);
-  float fade = pow(1.0 - vLife, 1.2);
+  float fade = pow(max(1.0 - vLife, 0.0), 1.2);
   if (uShape > 3.5 && uShape < 4.5) fade *= min(vLife * 5.0, 1.0);
   if (uFlicker > 0.0) fade *= 1.0 - uFlicker * step(0.5, fract(sin(floor(uTime * 18.0) + vSeed.x * 91.7) * 43758.5));
   a = clamp(a * fade, 0.0, 1.0);
@@ -196,14 +196,14 @@ float seg(vec2 p, vec2 a, vec2 b, float w) {
 void main() {
   float r = length(vC);
   if (r > 1.0) discard;
-  float a = atan(vC.y, vC.x);
+  float a = atan(vC.y, vC.x + 1e-6);
   float T = uTime;
   float fade = smoothstep(0.0, 0.18, T) * (1.0 - smoothstep(uLife * 0.65, uLife, T));
   float v = 0.0;
   float mixT = r;
   if (uMode < 0.5) {                                 // flash + expanding ring
     float rr = T / uLife * 1.6;
-    v = exp(-pow((r - rr) * 9.0, 2.0)) * (1.0 - clamp(T / uLife, 0.0, 1.0)) + exp(-r * r * 10.0) * max(0.0, 1.0 - T * 2.5);
+    v = exp(-((r - rr) * 9.0) * ((r - rr) * 9.0)) * (1.0 - clamp(T / uLife, 0.0, 1.0)) + exp(-r * r * 10.0) * max(0.0, 1.0 - T * 2.5);
     fade = 1.0;
   } else if (uMode < 1.5 || (uMode > 10.5)) {        // sigil / rune ring
     float rot = T * 0.8;
@@ -248,12 +248,12 @@ void main() {
     float sweep = smoothstep(0.0, 0.8, T);
     v = (ring + st) * sweep;
   } else if (uMode < 4.5) {                          // light rays
-    float rays = pow(0.5 + 0.5 * cos(a * 14.0 + T * 1.5), 6.0) + pow(0.5 + 0.5 * cos(a * 9.0 - T), 8.0) * 0.6;
+    float rays = pow(max(0.5 + 0.5 * cos(a * 14.0 + T * 1.5), 0.0), 6.0) + pow(max(0.5 + 0.5 * cos(a * 9.0 - T), 0.0), 8.0) * 0.6;
     v = rays * (1.0 - r) * 1.2 + exp(-r * r * 8.0) * 0.6;
   } else if (uMode < 5.5) {                          // ripples
     for (int k = 0; k < 4; k++) {
       float rr = (T - float(k) * 0.25) * 0.7;
-      v += exp(-pow((r - rr) * 14.0, 2.0)) * step(0.0, rr) * (1.0 - clamp(rr, 0.0, 1.0));
+      v += exp(-((r - rr) * 14.0) * ((r - rr) * 14.0)) * step(0.0, rr) * (1.0 - clamp(rr, 0.0, 1.0));
     }
   } else if (uMode < 6.5) {                          // frost spikes
     float grow = smoothstep(0.0, 0.7, T);
@@ -277,7 +277,7 @@ void main() {
     mixT = r / max(edge, 0.01);
   } else if (uMode < 8.5) {                          // portal swirl
     float sw = 0.5 + 0.5 * sin(a * 3.0 + log(r + 0.03) * 8.0 - T * 5.0);
-    v = pow(sw, 3.0) * smoothstep(1.0, 0.3, r) * smoothstep(0.0, 0.15, r) + exp(-r * r * 30.0) * 0.8;
+    v = pow(max(sw, 0.0), 3.0) * smoothstep(1.0, 0.3, r) * smoothstep(0.0, 0.15, r) + exp(-r * r * 30.0) * 0.8;
     mixT = r;
   } else if (uMode < 9.5) {                          // forked lightning
     for (int k = 0; k < 6; k++) {
@@ -295,7 +295,7 @@ void main() {
     vec2 pi = floor(q);
     vec2 pf = fract(q);
     float e = min(min(pf.x, pf.y), min(1.0 - pf.x, 1.0 - pf.y));
-    float wave = exp(-pow((r - T * 0.9) * 5.0, 2.0));
+    float wave = exp(-((r - T * 0.9) * 5.0) * ((r - T * 0.9) * 5.0));
     v = smoothstep(0.06, 0.0, e) * (0.25 + wave * 1.5) * (1.0 - r);
   }
   vec3 col = mix(uColA, uColB, clamp(mixT, 0.0, 1.0));

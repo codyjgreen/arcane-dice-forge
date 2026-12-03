@@ -4,7 +4,15 @@
  */
 import { threeFrom, ensureAtlas, particleUniforms, particleMesh } from "./fx-engine.js";
 
-const T_ = (name, rate, layer) => ({ name, rate, layer: { motion: "trail", count: 900, delay: 0, ...layer } });
+// Rates/sizes were tuned on the live table: icon trails are sparse, glow trails denser.
+const T_ = (name, rate, layer) => {
+  const icon = !!layer.icon;
+  const size = (layer.size ?? [0.2, 0.05]).map((v) => v * (icon ? 0.7 : 0.85));
+  return { name, rate: rate * (icon ? 0.3 : 0.55), layer: { motion: "trail", count: 900, delay: 0, ...layer, size } };
+};
+
+/** Player multiplier for how many trail particles are emitted (Configure Settings). */
+export const TRAIL_TUNING = { density: 1 };
 
 export const TRAILS = {
   sparkle: T_("Golden Sparkle", 16, { shape: "star", colors: ["#fff4c0", "#ffb020"], size: [0.45, 0.05], life: 0.9, radius: 0.4, drift: [0, 0.4, 0], flicker: 0.4 }),
@@ -114,7 +122,7 @@ export class TrailSystem {
       if (dist < 1e-4 || dist > 50) { st.x = pos.x; st.y = pos.y; st.z = pos.z; continue; }
       const p = this.pool(id, dicemesh, unit);
       if (!p) continue;
-      st.acc += dist * TRAILS[id].rate;
+      st.acc += dist * TRAILS[id].rate * TRAIL_TUNING.density;
       const n = Math.min(Math.floor(st.acc), 40);
       st.acc -= Math.floor(st.acc);
       const o = p.aOrigin.array, b = p.aBorn.array;

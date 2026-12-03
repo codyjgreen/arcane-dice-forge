@@ -240,7 +240,7 @@ export function makeEffectClasses(DiceSFX) {
           const time = { value: -(L.start ?? 0) };
           let mesh;
           if (L.type === "g") {
-            mesh = groundMesh(T, L, time, unit, `g${i}`);
+            mesh = groundMesh(T, L, time, unit, "g");
             mesh.position.set(root.position.x, 0.003 * unit, root.position.z);
           } else {
             const pool = particleMesh(T, L.count, particleUniforms(L, time, unit, atlas), `p`);
