@@ -35,7 +35,11 @@ They were rasterised and recoloured by `tools/build_icons.mjs`. Thanks to:
 - **Sbed**: death-skull
 - **DarkZaitzev**: cauldron
 
-Original art made for this module (MIT, sources in `tools/icons-custom/`): drop, heart, middle-finger, star5.
+Original art made for this module (MIT, sources in `tools/icons-custom/`): drop, heart, star5.
+
+The middle-finger icon is from **[Font Awesome Free](https://fontawesome.com)** by Fonticons, Inc.,
+licensed [CC BY 4.0](https://fontawesome.com/license/free) (icons; fonts are SIL OFL 1.1, code is MIT).
+Source in `tools/icons-fontawesome/`.
 
 ## Fonts
 All bundled fonts are licensed under the SIL Open Font License 1.1 (licence texts in `fonts/`):

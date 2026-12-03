@@ -2,7 +2,7 @@
   "id": "arcane-dice-forge",
   "title": "Arcane Dice Forge",
   "description": "A huge Dice So Nice! collection: 153 animated dice sets (blinking eyes, moons, creatures and more floating in liquid cores), 68 burst effects and 45 dice trails you can mix with any dice, nat 20 / nat 1 reactions, swappable crit faces, 26 fonts, 120 themes and oversized dice.",
-  "version": "7.2.1",
+  "version": "7.2.2",
   "compatibility": {
     "minimum": "13",
     "verified": "14"
@@ -26,7 +26,7 @@
   },
   "url": "https://github.com/codyjgreen/arcane-dice-forge",
   "manifest": "https://github.com/codyjgreen/arcane-dice-forge/releases/latest/download/module.json",
-  "download": "https://github.com/codyjgreen/arcane-dice-forge/releases/download/v7.2.1/module.zip",
+  "download": "https://github.com/codyjgreen/arcane-dice-forge/releases/download/v7.2.2/module.zip",
   "styles": [
     "styles/forge.css"
   ]
