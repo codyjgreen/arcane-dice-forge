@@ -81,6 +81,7 @@ export function armCrit(dicemesh, kind) {
   let mat;
   try { mat = orig.clone(); } catch (err) { console.warn("arcane-dice-forge | crit reaction skipped", err); return; }
   mat.onBeforeCompile = orig.onBeforeCompile;
+  if (orig.mixer) mat.mixer = orig.mixer;
   mat.customProgramCacheKey = orig.customProgramCacheKey;
   mat.userData.adfCrit = { value: 0 };
   dicemesh.material = mat;
@@ -115,9 +116,17 @@ function updateCrits(now, wave) {
 /** Called from a glowing-face DiceSystem's processMaterial callback. */
 export function trackFaceMaterial(material) {
   if (!material || material.emissiveIntensity === undefined) return;
+  material.mixer = KEEP_RENDERING;
   if (!faceMaterials.has(material)) faceMaterials.set(material, material.emissiveIntensity || 1);
   material.emissiveIntensity = faceMaterials.get(material) * FX.faceGlow;
 }
+
+const frameHooks = [];
+/** Run a callback every animation frame (used by the effect/trail picker). */
+export function addFrameHook(cb) { frameHooks.push(cb); }
+
+/** Dice So Nice keeps rendering after dice land only if something on them is "animated". */
+export const KEEP_RENDERING = { update() {} };
 
 let running = false;
 export function startFxLoop() {
@@ -137,6 +146,7 @@ export function startFxLoop() {
       for (const [mat, base] of faceMaterials) mat.emissiveIntensity = base * k;
     }
     if (critMaterials.size) updateCrits(now, wave);
+    for (const cb of frameHooks) cb(now);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

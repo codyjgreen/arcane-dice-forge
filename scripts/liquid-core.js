@@ -511,8 +511,8 @@ float cgdSpriteHit(vec3 rof, vec3 rdf, vec3 c, float size, float flip, float t, 
   vec2 uv = h / size;
   uv.x *= flip / xs;
   if (abs(uv.x) > 1.0 || abs(uv.y) > 1.0) return 0.0;
-  vec2 cell = vec2(mod(icon, 10.0), floor(icon / 10.0));
-  vec2 st = (cell + vec2(uv.x * 0.5 + 0.5, 0.5 - uv.y * 0.5)) / 10.0;
+  vec2 cell = vec2(mod(icon, 12.0), floor(icon / 12.0));
+  vec2 st = (cell + vec2(uv.x * 0.5 + 0.5, 0.5 - uv.y * 0.5)) / 12.0;
   float a = textureLod(cgdSprite, st, 0.0).a;
   float aura = max(textureLod(cgdSprite, st, 2.0).a, textureLod(cgdSprite, st, 3.2).a * 0.8);
   col = mix(cgdIncB, cgdIncA, uv.y * 0.5 + 0.5);

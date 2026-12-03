@@ -14,6 +14,12 @@ A big add-on collection for **[Dice So Nice!](https://foundryvtt.com/packages/di
 - **Flip the Bird**: a middle finger taunting inside the die that spins into a thumbs up on a nat 20 and
   doubles down into two fingers on a nat 1. Any silhouette set can do this: set *Nat 20 / Nat 1: silhouette
   turns into* and *Silhouette motion* in the set's gear menu
+- **68 burst effects and 45 dice trails, mix and match with ANY dice**: Configure Settings → Arcane Dice Forge →
+  *My dice trail*, *My nat 20 effect*, *My nat 1 effect*, *My landing effect*. Everyone at the table sees your
+  picks. Effects include Fireworks, Explosion, Meteor Impact, Heart Explosion, Coin Shower, Supernova, Portal,
+  Hellfire, Black Hole, Blood Splatter...; trails include Flame, Comet Tail, Rainbow Ribbon, Hearts, Bats,
+  Ghosts, Snowflakes, Lightning, Gold Coins, Paw Prints... The effects are also available as Dice So Nice
+  special effects for custom triggers.
 - **26 bundled fonts** (gothic, creepy, celestial, whimsical)
 
 - **120 themes**: gems and crystal, dragonscale and creatures, gothic, metals, stone and wood, arcane tech, candy and whimsy, seasons, elemental

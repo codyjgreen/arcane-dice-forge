@@ -19,10 +19,11 @@
 import { PATTERNS, INCLUSIONS, EYE_PUPILS, MOTIONS, SPRITES, patchLiquidShader } from "./liquid-core.js";
 import { LIQUID_SETS } from "./liquid-sets.js";
 import { FORGE_TEXTURES, FORGE_COLORSETS, registerForgeFonts } from "./themes-forge.js";
-import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial, armCrit, fireCrit } from "./fx.js";
+import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial, armCrit, fireCrit, addFrameHook, KEEP_RENDERING } from "./fx.js";
 import { INCLUSION_SETS } from "./inclusion-sets.js";
 import { ICON_INDEX } from "./icons.js";
-import { makeSfxClasses, SFX_DEFAULTS } from "./sfx.js";
+import { makeEffectClasses } from "./effects.js";
+import { registerPickerSettings, initPicker, pickerFrame } from "./picker.js";
 
 const MODULE_ID = "arcane-dice-forge";
 const T = `modules/${MODULE_ID}/textures`;
@@ -163,6 +164,7 @@ Hooks.once("init", () => {
 });
 
 Hooks.once("init", () => {
+  registerPickerSettings();
   registerFxSettings();
 });
 
@@ -321,6 +323,7 @@ async function registerLiquidSet(dice3d, DiceSystem, set) {
     const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings) }, undefined, material);
     if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
   });
+  system.registerProcessMaterialCallback((diceType, material) => { material.mixer = KEEP_RENDERING; });
   system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, (e) => armCrit(e.dice, "liquid"));
   system.on(DiceSystem.DICE_EVENT_TYPE.RESULT, (e) => fireCrit(e.dice));
   dice3d.addSystem(system, "default");
@@ -374,6 +377,8 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
     }
 
     loadFxSettings();
+    initPicker();
+    addFrameHook(pickerFrame);
     startFxLoop();
     const DiceSystem = await loadDiceSystemClass();
     SPRITES.index = ICON_INDEX;
@@ -447,8 +452,7 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
       // nat 20 / nat 1 burst effects
       try {
         const { DiceSFX } = await import(new URL("../../dice-so-nice/api.js", import.meta.url).href);
-        for (const cls of makeSfxClasses(DiceSFX)) dice3d.addSFXMode(cls);
-        dice3d.addSFXDefaults?.(SFX_DEFAULTS);
+        for (const cls of makeEffectClasses(DiceSFX)) dice3d.addSFXMode(cls);
       } catch (err) {
         console.warn(`${MODULE_ID} | special effects not registered`, err);
       }
