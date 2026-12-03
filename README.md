@@ -83,7 +83,7 @@ Open the **Dice System** dropdown. Our systems are grouped:
 | **Arcane Dice Forge: Celestial** (17) | Moons with phases, ringed planets, suns, eclipses, comets, a spinning cosmic d20 |
 | **Arcane Dice Forge: Creatures** (29) | Howling wolf, owls, raven, cat, fox, dragon, jellyfish, axolotl, bees, butterflies, kraken... |
 | **Arcane Dice Forge: Relics & Nature** (36) | Roses, tree of life, mushrooms, crystals, sword, crown, ring, potion, grimoire, hourglass, a d20 inside a d20... |
-| **Arcane Dice Forge: Just for Fun** (7) | *Flip the Bird*: a sculpted 3D fist, not a flat icon; thumbs-up on a nat 20, a second finger on a nat 1. 7 looks - molten, cosmic, toxic, frost, gilded, shadow and the classic |
+| **Arcane Dice Forge: Just for Fun** (7) | *Flip the Bird*: a taunting middle finger with a cleaner redrawn silhouette; thumbs-up on a nat 20, a second finger on a nat 1. 7 looks - molten, cosmic, toxic, frost, gilded, shadow and the classic |
 | **Arcane Dice Forge: Liquid Cores** (32) | Animated swirling cores: galaxy, lava lamp, storm, aurora, bubbles, vortex, flame... |
 | **Arcane Dice Forge: Glowing Faces** (10) | Faces with glowing cracks, runes, circuits or veins (Molten Core, Cinderplate, Frostvein...) |
 | **Arcane Dice Forge** | *Resizable Standard* (normal dice that obey the size sliders) and *Fate Marks* (☀ on 20, † on 1) |

@@ -45,8 +45,7 @@ export const INCLUSIONS = {
   ring: "Spinning ring",
   eclipse: "Eclipse",
   sprite: "Floating silhouette",
-  orbit: "Orbiting silhouettes",
-  hand: "Flip the Bird (sculpted 3D hand)"
+  orbit: "Orbiting silhouettes"
 };
 const INCLUSION_INDEX = Object.fromEntries(Object.keys(INCLUSIONS).map((k, i) => [k, i]));
 export const EYE_PUPILS = { round: 0, slit: 1, goat: 2 };
@@ -320,16 +319,6 @@ float cgdCrystal(vec3 p, float r, float h) {
   return max(pr, tip);
 }
 
-float cgdCapsule(vec3 p, vec3 a, vec3 b, float r) {
-  vec3 pa = p - a, ba = b - a;
-  float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-  return length(pa - ba * h) - r;
-}
-float cgdSmin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
-
 float cgdIncId;
 float cgdSDF(vec3 p, float t) {
   float s = cgdIncSize;
@@ -385,37 +374,6 @@ float cgdSDF(vec3 p, float t) {
     vec3 q = cgdRotY(t * 0.8) * cgdRotX(1.1 + 0.3 * sin(t * 0.4)) * p;
     vec2 w = vec2(length(q.xz) - 0.34 * s, q.y);
     return length(w * vec2(1.0, 1.6)) / 1.6 - 0.06 * s;
-  }
-  if (cgdInc > 12.5) {                                                      // fist, one finger raised
-    vec3 q = cgdRotY(0.3 + t * 0.12) * p / s;
-    float extend = clamp(cgdCrit, 0.0, 1.0);          // 0 = middle finger up, 1 = thumbs up (nat 20)
-    float second = max(-cgdCrit, 0.0);                // nat 1: raise the index finger too
-
-    float palm = cgdCapsule(q, vec3(0.0, -0.35, 0.0), vec3(0.0, 0.02, 0.0), 0.20);
-    float ridge = cgdCapsule(q, vec3(-0.18, 0.08, 0.12), vec3(0.18, 0.08, 0.12), 0.095);
-    float d = cgdSmin(palm, ridge, 0.04);
-    // knuckle grooves: thin notches so the folded-finger row doesn't read as one smooth bar
-    for (int k = 0; k < 3; k++) {
-      float gx = -0.09 + float(k) * 0.09;
-      float groove = cgdCapsule(q, vec3(gx, 0.0, 0.16), vec3(gx, 0.2, 0.16), 0.022);
-      d = max(d, -groove);
-    }
-
-    vec3 d0 = mix(vec3(0.0, 0.08, 0.02), vec3(0.17, -0.02, 0.15), extend);
-    vec3 d1 = mix(vec3(0.0, 0.34, 0.0), vec3(0.31, 0.16, 0.18), extend);
-    vec3 d2 = mix(vec3(0.0, 0.53, -0.02), vec3(0.40, 0.29, 0.19), extend);
-    float digit = min(cgdCapsule(q, d0, d1, mix(0.085, 0.078, extend)), cgdCapsule(q, d1, d2, mix(0.07, 0.062, extend)));
-    d = cgdSmin(d, digit, 0.05);
-
-    // thumb tucked across the front at rest; fades out (pushed far from zero) once it becomes the raised digit
-    float thumbRest = cgdCapsule(q, vec3(0.16, -0.09, 0.11), vec3(0.24, 0.05, 0.14), 0.085) + extend * 1.5;
-    d = min(d, thumbRest);
-
-    if (second > 0.01) {                                                    // a second finger, raised beside the first
-      vec3 i1 = mix(vec3(-0.16, 0.26, 0.03), vec3(-0.17, 0.46, -0.02), second);
-      d = min(d, cgdCapsule(q, vec3(-0.16, 0.10, 0.05), i1, 0.075));
-    }
-    return d * s;
   }
   // eclipse: a dark moon drifting in front of a sun
   vec3 f = vCgdFwd;
@@ -539,12 +497,6 @@ vec3 cgdShadeInc(vec3 p, vec3 n, vec3 rd, float t, inout vec3 emi) {
     emi += cgdIncB * cgdIncGlow * 0.5;
     return cgdIncA * (0.35 + 0.65 * dif) + spec * 1.2 + rim * cgdIncC * 0.5;
   }
-  if (cgdInc > 12.5) {                                                      // fist skin shading, deliberately dim (diffuseColor/emissive both derive from this, and bloom clips fast)
-    float handDif = 0.05 + 0.95 * max(dot(n, L), 0.0);
-    vec3 base = mix(cgdIncB * 0.5, cgdIncA * 0.62, handDif);
-    float tightSpec = pow(max(dot(reflect(-L, n), -rd), 0.0), 120.0);
-    return base + tightSpec * 0.05;
-  }
   // eclipse
   if (cgdIncId > 0.5) return vec3(0.0) + rim * cgdIncC * 1.5;
   emi += cgdIncA * cgdIncGlow * 2.0;
@@ -588,7 +540,7 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
   vec3 hitEmi = vec3(0.0);
   float hitA = 0.0;
   vec3 halo = vec3(0.0);
-  if ((cgdInc > 0.5 && cgdInc < 10.5) || cgdInc > 12.5) {
+  if (cgdInc > 0.5 && cgdInc < 10.5) {
     float RB = 0.95 * cgdIncSize + 0.05;
     float bb = dot(ro, rd);
     float hb = bb * bb - (dot(ro, ro) - RB * RB);
@@ -610,7 +562,7 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
       hitCol = cgdShadeInc(p, n, rd, t, hitEmi);
       hitA = 1.0;
     }
-    float haloK = (cgdInc > 4.5 && cgdInc < 5.5) || (cgdInc > 9.5 && cgdInc < 10.5) ? 1.6 : 0.5;
+    float haloK = (cgdInc > 4.5 && cgdInc < 5.5) || cgdInc > 9.5 ? 1.6 : 0.5;
     halo = cgdIncA * exp(-max(minD, 0.0) * 18.0) * cgdIncGlow * haloK;
   } else if (cgdInc > 10.5 && cgdHasSprite > 0.5) {
     vec3 rof = cgdFace(ro);

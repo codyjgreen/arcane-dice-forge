@@ -251,27 +251,28 @@ export const INCLUSION_SETS = [
     ["fire", "#3a0a00", "#ff4a00", "#ffd040", 40, 50, 100], ["sprite", "fist", "#ffd040", "#ff6a00", "#ff8a20", 100, 80], ["fist", "sword-break"]),
 
   // ------------------------------------------------------------ Just for Fun
-  // The bird: a real sculpted 3D fist (not a flat icon), turns into a thumbs up on a nat 20,
-  // raises a second finger on a nat 1. Same gesture, several looks for the die holding it.
+  // The bird: a redrawn, cleaner middle-finger silhouette (no more thick cartoon outlines).
+  // Transforms into a thumbs up on a nat 20, raises a second finger on a nat 1.
+  // Same gesture, several looks for the die holding it.
   S("flipthebird", "Flip the Bird", "fun", "Black Ops One", "#0a0010", "#ffffff",
-    ["swirl", "#1a0030", "#ff2a8a", "#ffd0f0", 40, 50, 90], ["hand", 0, "#d4a078", "#5a3420", "#ff2a8a", 100, 30],
-    ["thumb-up", "middle-finger"]),
+    ["swirl", "#1a0030", "#ff2a8a", "#ffd0f0", 40, 50, 90], ["sprite", "middle-finger", "#ffe0f0", "#ff4aa8", "#ff3a9a", 110, 80],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" }),
   S("flipbird_lava", "Molten Salute", "fun", "Black Ops One", "#1a0400", "#ffe8c0",
-    ["fire", "#3a0a00", "#ff5a1a", "#ffd060", 45, 55, 100], ["hand", 0, "#e8763a", "#5a1800", "#ffcc30", 100, 35],
-    ["thumb-up", "middle-finger"]),
+    ["fire", "#3a0a00", "#ff5a1a", "#ffd060", 45, 55, 100], ["sprite", "middle-finger", "#ffd8a0", "#c04a10", "#ffcc30", 110, 80],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" }),
   S("flipbird_galaxy", "Cosmic Flip", "fun", "Black Ops One", "#02021a", "#d8e0ff",
-    ["galaxy", "#0a0030", "#5a1aff", "#b0c0ff", 45, 50, 70], ["hand", 0, "#6a5aa8", "#241848", "#40e0ff", 100, 35],
-    ["thumb-up", "middle-finger"]),
+    ["galaxy", "#0a0030", "#5a1aff", "#b0c0ff", 45, 50, 70], ["sprite", "middle-finger", "#c0b0ff", "#4a2aa0", "#40e0ff", 110, 90],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" }),
   S("flipbird_toxic", "Toxic Gesture", "fun", "Black Ops One", "#061a02", "#e0ffd0",
-    ["vortex", "#082a00", "#5aff1a", "#d0ffb0", 45, 55, 90], ["hand", 0, "#d8f090", "#4a6a1a", "#baff2a", 100, 35],
-    ["thumb-up", "middle-finger"]),
+    ["vortex", "#082a00", "#5aff1a", "#d0ffb0", 45, 55, 90], ["sprite", "middle-finger", "#e0ffb0", "#5a9a1a", "#baff2a", 110, 90],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" }),
   S("flipbird_frost", "Frostbitten Flip", "fun", "Black Ops One", "#021018", "#e0f8ff",
-    ["aurora", "#021824", "#1ac0ff", "#d0f4ff", 40, 55, 70], ["hand", 0, "#bcdcea", "#355a6a", "#60d0ff", 100, 32],
-    ["thumb-up", "middle-finger"]),
+    ["aurora", "#021824", "#1ac0ff", "#d0f4ff", 40, 55, 70], ["sprite", "middle-finger", "#e8f8ff", "#3a8aaa", "#60d0ff", 110, 80],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" }),
   S("flipbird_royal", "Gilded Salute", "fun", "Black Ops One", "#140a00", "#ffeab0",
-    ["vortex", "#1a0e00", "#d89a2a", "#ffe8a0", 40, 55, 70], ["hand", 0, "#c89a4a", "#5a3e10", "#ffd040", 100, 35],
-    ["thumb-up", "middle-finger"]),
+    ["vortex", "#1a0e00", "#d89a2a", "#ffe8a0", 40, 55, 70], ["sprite", "middle-finger", "#ffe8a0", "#a06a10", "#ffd040", 110, 80],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" }),
   S("flipbird_shadow", "Shadow's Judgment", "fun", "Black Ops One", "#060008", "#f0d0ff",
-    ["bubbles", "#0a0010", "#8a1aff", "#2a0a40", 45, 45, 70], ["hand", 0, "#9a7ab8", "#2a1838", "#ff1aa0", 100, 32],
-    ["thumb-up", "middle-finger"])
+    ["bubbles", "#0a0010", "#8a1aff", "#2a0a40", 45, 45, 70], ["sprite", "middle-finger", "#e0c0ff", "#4a1a70", "#ff1aa0", 110, 90],
+    ["thumb-up", "middle-finger"], { incHi: "thumb-up", incLo: "middle-finger", incLoCount: 2, incMotion: "taunt" })
 ];
