@@ -90,7 +90,8 @@ export function armCrit(dicemesh, kind) {
   if (type !== "d20") return;
   const result = parseInt(dicemesh.forcedResult);
   const range = dicemesh.options?.adfCritRange ?? { crit: 20, fumble: 1 };
-  const dir = result >= range.crit ? 1 : result <= range.fumble ? -1 : 0;
+  const override = dicemesh.options?.adfCritOverride;
+  const dir = Number.isFinite(override) ? override : result >= range.crit ? 1 : result <= range.fumble ? -1 : 0;
   if (!dir) return;
   const orig = dicemesh.material;
   let mat;

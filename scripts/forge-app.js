@@ -6,7 +6,7 @@ import { EFFECTS } from "./effects.js";
 import { TRAILS } from "./trails.js";
 import { SOUNDS } from "./sounds.js";
 import { COMBOS, seasonalCombo } from "./combos.js";
-import { MODULE_ID, SYSTEM_CHOICES, currentPicks, applyLook } from "./picker.js";
+import { MODULE_ID, SYSTEM_CHOICES, currentPicks, applyLook, encodeLook, decodeLook } from "./picker.js";
 import { characterLook } from "./rollstart.js";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -38,6 +38,15 @@ export async function previewLook({ system = null, trail = null, effect = null, 
   return game.dice3d.showForRoll(roll, game.user, false);
 }
 
+function favoriteCombos() {
+  return game.user?.getFlag(MODULE_ID, "favoriteCombos") ?? [];
+}
+async function toggleFavoriteCombo(id) {
+  const cur = favoriteCombos();
+  const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+  await game.user.setFlag(MODULE_ID, "favoriteCombos", next);
+}
+
 export class DiceForgeApp extends ApplicationV2 {
   static DEFAULT_OPTIONS = {
     id: "adf-forge",
@@ -51,7 +60,10 @@ export class DiceForgeApp extends ApplicationV2 {
       combo: DiceForgeApp.#onCombo,
       reset: DiceForgeApp.#onReset,
       spectacle: DiceForgeApp.#onSpectacle,
-      clearForce: DiceForgeApp.#onClearForce
+      clearForce: DiceForgeApp.#onClearForce,
+      copyLook: DiceForgeApp.#onCopyLook,
+      importLook: DiceForgeApp.#onImportLook,
+      favorite: DiceForgeApp.#onFavorite
     }
   };
 
@@ -92,6 +104,12 @@ export class DiceForgeApp extends ApplicationV2 {
         <div class="adf-summary">${summary}</div>
         <div class="adf-row"><input type="search" class="adf-search" placeholder="Search..." value="${esc(this.filter)}">
           <button type="button" data-action="reset"><i class="fa-solid fa-rotate-left"></i> ${this.actor ? "Clear character look" : "Reset to defaults"}</button></div>
+        <div class="adf-row adf-share">
+          <input type="text" class="adf-lookcode" readonly value="${esc(encodeLook(look))}" title="This look as a code - copy it to share">
+          <button type="button" data-action="copyLook"><i class="fa-solid fa-copy"></i> Copy code</button>
+          <input type="text" class="adf-importcode" placeholder="Paste a look code...">
+          <button type="button" data-action="importLook"><i class="fa-solid fa-file-import"></i> Import</button>
+        </div>
         <nav class="adf-tabs">${tabs.map(([id, l]) => `<a data-action="tab" data-adftab="${id}" class="${this.tab === id ? "active" : ""}">${l}</a>`).join("")}</nav>
       </header>`;
     return `${head}<section class="adf-body">${this.#body(look)}</section>`;
@@ -125,10 +143,14 @@ export class DiceForgeApp extends ApplicationV2 {
     const btn = (action, label, data, icon = "") => `<button type="button" data-action="${action}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")}>${icon ? `<i class="${icon}"></i> ` : ""}${label}</button>`;
     const prev = (data) => btn("preview", "", data, "fa-solid fa-play");
     switch (this.tab) {
-      case "combos":
-        return `<p class="adf-hint">A combo sets dice, trail, nat 20 / nat 1 effects and sounds in one click.</p><div class="adf-grid">${Object.entries(COMBOS).map(([id, c]) =>
+      case "combos": {
+        const favs = favoriteCombos();
+        const entries = Object.entries(COMBOS).sort(([a], [b]) => favs.includes(b) - favs.includes(a));
+        return `<p class="adf-hint">A combo sets dice, trail, nat 20 / nat 1 effects and sounds in one click. Star one to pin it to the top.</p><div class="adf-grid">${entries.map(([id, c]) =>
           this.#item(c.name, `${nameOf("system", c.system)} · ${nameOf("trail", c.trail)} · ${nameOf("fx20", c.fx20)} / ${nameOf("fx1", c.fx1)}${c.season || c.friday13 ? " · seasonal" : ""}`,
+            btn("favorite", "", { id }, favs.includes(id) ? "fa-solid fa-star" : "fa-regular fa-star") +
             prev({ kind: "combo", id }) + btn("combo", "Use", { id }, "fa-solid fa-check"))).join("")}</div>`;
+      }
       case "dice": {
         const groups = {};
         for (const [id, sys] of game.dice3d?.DiceFactory?.systems ?? []) {
@@ -217,6 +239,33 @@ export class DiceForgeApp extends ApplicationV2 {
   static async #onClearForce() {
     await game.settings.set(MODULE_ID, "gm-force-effect", "none");
     await game.settings.set(MODULE_ID, "gm-force-trail", "none");
+    this.render();
+  }
+
+  static async #onCopyLook(ev, target) {
+    const code = target.closest(".adf-share")?.querySelector(".adf-lookcode")?.value;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      ui.notifications.info("Look code copied.");
+    } catch {
+      ui.notifications.warn("Couldn't copy automatically - the code is in the text box, copy it manually.");
+    }
+  }
+
+  static async #onImportLook(ev, target) {
+    const input = target.closest(".adf-share")?.querySelector(".adf-importcode");
+    try {
+      const look = decodeLook(input?.value);
+      await this.setLook(look);
+      ui.notifications.info(`${this.actor ? this.actor.name : "Your dice"}: look imported.`);
+    } catch (err) {
+      ui.notifications.error(err.message ?? "That look code didn't work.");
+    }
+  }
+
+  static async #onFavorite(ev, target) {
+    await toggleFavoriteCombo(target.dataset.id);
     this.render();
   }
 }

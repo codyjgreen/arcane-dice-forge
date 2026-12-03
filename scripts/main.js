@@ -23,8 +23,10 @@ import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial, arm
 import { INCLUSION_SETS } from "./inclusion-sets.js";
 import { ICON_INDEX } from "./icons.js";
 import { makeEffectClasses } from "./effects.js";
-import { registerPickerSettings, initPicker, pickerFrame, fillSystemChoices, applyLook, picksFor } from "./picker.js";
+import { makeSoundClass } from "./sounds.js";
+import { registerPickerSettings, initPicker, pickerFrame, fillSystemChoices, applyLook, picksFor, encodeLook, decodeLook, currentPicks } from "./picker.js";
 import { registerRollStart, characterLook } from "./rollstart.js";
+import { registerCombatTriggers } from "./combat.js";
 import { registerForgeUI, openForge, previewLook } from "./forge-app.js";
 import { COMBOS } from "./combos.js";
 
@@ -171,6 +173,7 @@ Hooks.once("init", () => {
   registerFxSettings();
   registerForgeUI();
   registerRollStart();
+  registerCombatTriggers();
   // public API for macros and other modules
   game.modules.get(MODULE_ID).api = {
     openForge,
@@ -185,7 +188,9 @@ Hooks.once("init", () => {
     getCharacterLook: characterLook,
     setSpectacle: (mode) => game.settings.set(MODULE_ID, "gm-spectacle", mode),
     forceEffect: (id = "none") => game.settings.set(MODULE_ID, "gm-force-effect", id),
-    forceTrail: (id = "none") => game.settings.set(MODULE_ID, "gm-force-trail", id)
+    forceTrail: (id = "none") => game.settings.set(MODULE_ID, "gm-force-trail", id),
+    exportLook: (actor = null) => encodeLook(actor ? (characterLook(actor) ?? {}) : currentPicks()),
+    importLook: (code, actor = null) => { const look = decodeLook(code); return actor ? actor.setFlag(MODULE_ID, "look", look) : applyLook(look); }
   };
 });
 
@@ -474,6 +479,7 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
       try {
         const { DiceSFX } = await import(new URL("../../dice-so-nice/api.js", import.meta.url).href);
         for (const cls of makeEffectClasses(DiceSFX)) dice3d.addSFXMode(cls);
+        dice3d.addSFXMode(makeSoundClass(DiceSFX));
       } catch (err) {
         console.warn(`${MODULE_ID} | special effects not registered`, err);
       }

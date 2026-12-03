@@ -7,6 +7,8 @@
 .adf-forge .adf-chip { padding: 0.1rem 0.45rem; border-radius: 4px; background: color-mix(in srgb, currentColor 8%, transparent); }
 .adf-forge .adf-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .adf-forge .adf-search { flex: 1 1 12rem; }
+.adf-forge .adf-share .adf-lookcode { flex: 1 1 10rem; font-family: var(--font-mono, monospace); font-size: 0.78em; opacity: 0.85; }
+.adf-forge .adf-share .adf-importcode { flex: 1 1 10rem; font-family: var(--font-mono, monospace); font-size: 0.78em; }
 .adf-forge .adf-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
 .adf-forge .adf-tabs a { padding: 0.3rem 0.8rem; border-radius: 4px 4px 0 0; cursor: pointer; }
 .adf-forge .adf-tabs a.active { background: color-mix(in srgb, currentColor 14%, transparent); font-weight: bold; }

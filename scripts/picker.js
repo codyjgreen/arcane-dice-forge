@@ -74,6 +74,25 @@ export async function applyLook(look) {
   await publishPicks();
 }
 
+const LOOK_CODE_FIELDS = PICKS.map(([, , , , , field]) => field);
+
+/** A short copyable code for a look, to share with other players or move between worlds. */
+export function encodeLook(look) {
+  const packed = LOOK_CODE_FIELDS.map((f) => look[f] ?? "none").join("|");
+  return "ADF1:" + btoa(packed);
+}
+
+/** The reverse of encodeLook(); throws if the code isn't one of ours. */
+export function decodeLook(code) {
+  const trimmed = String(code ?? "").trim();
+  if (!trimmed.startsWith("ADF1:")) throw new Error("That doesn't look like an Arcane Dice Forge look code.");
+  let parts;
+  try { parts = atob(trimmed.slice(5)).split("|"); } catch { throw new Error("That doesn't look like an Arcane Dice Forge look code."); }
+  const out = {};
+  LOOK_CODE_FIELDS.forEach((f, i) => { out[f] = parts[i] ?? "none"; });
+  return out;
+}
+
 export function registerPickerSettings() {
   for (const [key, name, hint, choices, def] of PICKS) {
     game.settings.register(MODULE_ID, key, {
@@ -85,6 +104,11 @@ export function registerPickerSettings() {
     name, hint, scope: "client", config: true, type: Boolean, default: def, onChange: (v) => { state[field] = !!v; }
   });
   bool("fx-sounds", "Play Arcane Dice Forge sounds", "Nat 20 / nat 1 / landing sounds (yours and other players').", true, "sounds");
+  game.settings.register(MODULE_ID, "fx-sound-volume", {
+    name: "Sound volume",
+    hint: "Volume of Arcane Dice Forge sounds (100 = normal, on top of Foundry's own interface volume and secret-roll muting).",
+    scope: "client", config: true, type: Number, range: { min: 0, max: 200, step: 10 }, default: 100
+  });
   bool("fx-seasonal", "Seasonal surprises", "Around Halloween, winter holidays, New Year, Valentine's, St Patrick's and Friday the 13th, players who kept the default trail/effects get a matching seasonal look.", true, "seasonal");
   bool("fx-streaks", "Streak reactions", "Two natural 20s in a row get an extra celebration; three rolls of 5 or less in a row get a little sympathy.", true, "streaks");
   game.settings.register(MODULE_ID, "fx-performance", {
@@ -119,9 +143,9 @@ export function registerPickerSettings() {
     hint: "Every die rolled by anyone uses this trail, until set back to None.",
     scope: "world", config: true, type: String, choices: TRAIL_CHOICES, default: "none"
   });
-  game.settings.register(MODULE_ID, "gm-5e-triggers", {
-    name: "D&D 5e: smart triggers",
-    hint: "Use the system's own critical / fumble (e.g. 19-20 crit range) for nat 20 / nat 1 effects, and celebrate or mourn death saves.",
+  game.settings.register(MODULE_ID, "gm-system-triggers", {
+    name: "Smart triggers (D&D 5e / PF2e)",
+    hint: "D&D 5e: use the system's own critical/fumble range (e.g. 19-20) for nat 20 / nat 1 effects, and celebrate or mourn death saves. PF2e: use the check's actual degree of success (critical success/failure) instead of the raw die.",
     scope: "world", config: true, type: Boolean, default: true
   });
 }
@@ -221,9 +245,13 @@ export function pickerFrame(now) {
 
     const type = dicemesh.notation?.type ?? dicemesh.shape;
     const result = parseInt(dicemesh.forcedResult);
-    // system-aware crit/fumble (rollstart.js marks adfCrit from e.g. a 19-20 crit range)
+    // system-aware crit/fumble: rollstart.js either gives a direct override (PF2e's degree of success,
+    // which already accounts for the natural die) or a crit/fumble range to compare the raw die against (dnd5e).
     const range = ov.adfCritRange ?? { crit: 20, fumble: 1 };
-    const crit = type !== "d20" || !Number.isFinite(result) ? 0 : result >= range.crit ? 1 : result <= range.fumble ? -1 : 0;
+    const crit = type !== "d20" ? 0
+      : Number.isFinite(ov.adfCritOverride) ? ov.adfCritOverride
+      : !Number.isFinite(result) ? 0
+      : result >= range.crit ? 1 : result <= range.fumble ? -1 : 0;
     let fx = crit > 0 ? look.fx20 : crit < 0 ? look.fx1 : look.fxLand;
     let snd = crit > 0 ? look.snd20 : crit < 0 ? look.snd1 : look.sndLand;
     if (ov.adfDeathSave && !crit) {

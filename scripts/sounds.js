@@ -1,5 +1,6 @@
-/** Sound effects (synthesized by tools/generate_sounds.py, license-free). Played through Dice So Nice's
- *  PlaySoundCustom special effect, so its volume, mute and secret-roll rules apply. */
+/** Sound effects (synthesized by tools/generate_sounds.py, license-free). Played through our own ADFSound
+ *  Dice So Nice special effect, so secret-roll muting still applies, with our own volume slider on top. */
+const MODULE_ID = "arcane-dice-forge";
 const S = "modules/arcane-dice-forge/sounds";
 
 export const SOUNDS = {
@@ -27,5 +28,23 @@ export const SOUND_CHOICES = Object.fromEntries([["none", "None"], ...Object.ent
 /** Dice So Nice special-effect entry that plays one of our sounds. */
 export function soundSfx(id) {
   const s = SOUNDS[id];
-  return s ? { specialEffect: "PlaySoundCustom", options: { path: s.file } } : null;
+  return s ? { specialEffect: "ADFSound", options: { path: s.file } } : null;
+}
+
+/** Build the Dice So Nice special-effect class that actually plays our sounds (registered once in main.js). */
+export function makeSoundClass(DiceSFX) {
+  const cls = class extends DiceSFX {
+    async play() {
+      const path = this.options?.path;
+      if (!path) return false;
+      let gain = 1;
+      try { gain = Number(game.settings.get(MODULE_ID, "fx-sound-volume")) / 100; } catch { /* default */ }
+      if (!Number.isFinite(gain)) gain = 1;
+      foundry.audio.AudioHelper.play({ src: path, volume: this.volume * gain }, false);
+      return true;
+    }
+  };
+  cls.id = "ADFSound";
+  cls.specialEffectName = "Arcane Dice Forge: Sound";
+  return cls;
 }

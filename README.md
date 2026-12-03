@@ -27,7 +27,7 @@ mix any of it with any dice.
 5. [The Dice Forge window: combos, sounds and streaks](#5-the-dice-forge-window-combos-sounds-and-streaks)
 6. [Nat 20 / nat 1](#6-nat-20--nat-1)
 7. [Customising a dice set](#7-customising-a-dice-set-the-gear-menu)
-8. [Character dice, GM spectacle and D&D 5e triggers](#8-character-dice-gm-spectacle-and-dd-5e-triggers)
+8. [Character dice, GM spectacle and system-aware triggers](#8-character-dice-gm-spectacle-and-system-aware-triggers)
 9. [All settings explained](#9-all-settings-explained)
 10. [For GMs and macro writers](#10-for-gms-and-macro-writers)
 11. [Performance, accessibility and seasonal surprises](#11-performance-accessibility-and-seasonal-surprises)
@@ -131,8 +131,16 @@ Open **Arcane Dice Forge → Dice Forge window** from Configure Settings (or typ
 | **GM** | Spectacle mode, forcing an effect/trail on everyone, and a reminder of where character dice live (see below) |
 
 **Sounds:** nat 20 / nat 1 / landing can each play a sound, independent of the burst effect. They're synthesized
-specifically for this module (license-free) and use Dice So Nice's own volume and mute settings, so no new audio
-channel to manage. Toggle all of them off with *Configure Settings → Play Arcane Dice Forge sounds*.
+specifically for this module (license-free), respect secret-roll muting the same way Dice So Nice's own sounds do,
+and have their own volume slider on top of Foundry's interface volume (*Configure Settings → Sound volume*).
+Toggle all of them off with *Configure Settings → Play Arcane Dice Forge sounds*.
+
+**Favorites:** star a combo in the Combos tab to pin it to the top of the list, so your go-tos are always first.
+
+**Sharing a look:** every Forge window shows a short **look code** for whatever's currently set (your own look,
+or a character's), with a **Copy code** button. Paste a code into the box next to it and click **Import** to
+apply someone else's look — to yourself, to a character, or on a different world entirely. The code only encodes
+your dice/trail/effect/sound choices, nothing personal.
 
 **Streak reactions:** turned on by default (*Configure Settings → Streak reactions*). Two natural 20s in a row
 adds a Supernova and a fanfare on top of whatever your nat 20 effect already is; three rolls of 5 or less in a
@@ -177,7 +185,7 @@ player and per die type:
 
 So the 147 sets are really starting points: you can put an eye in a lava lamp, or orbiting bats in a galaxy.
 
-## 8. Character dice, GM spectacle and D&D 5e triggers
+## 8. Character dice, GM spectacle and system-aware triggers
 
 **Character dice:** open any actor's (or NPC's) sheet and click **Dice Forge** in its header. Anything you set
 there — dice, trail, nat 20/1 effects, sounds — is used whenever *that character* rolls, no matter who's holding
@@ -193,10 +201,20 @@ or a PC whose player wants a signature look tied to their sheet instead of their
 cleared. Useful for a one-off table-wide moment (a thunderclap on every roll during a storm) without asking
 everyone to change their settings.
 
-**D&D 5e smart triggers** (*Configure Settings → D&D 5e: smart triggers*, on by default, dnd5e only): nat 20/1
-effects use the roll's *actual* crit range, so a Champion fighter's 19-20 crit range or Lucky feat adjustments are
-respected rather than always assuming 20. Death saving throws get their own reaction: a success rolls your nat 20
-look (Holy Halo + an angelic choir by default), a failure rolls your nat 1 look (Rest in Peace + a gong).
+**Smart triggers** (*Configure Settings → Smart triggers (D&D 5e / PF2e)*, on by default):
+- **D&D 5e** (tested live): nat 20/1 effects use the roll's *actual* crit range, so a Champion fighter's 19-20
+  crit range or Lucky feat adjustments are respected rather than always assuming 20. Death saving throws get
+  their own reaction: a success rolls your nat 20 look (Holy Halo + an angelic choir by default), a failure
+  rolls your nat 1 look (Rest in Peace + a gong).
+- **PF2e** (**not tested against a real PF2e table** — this is written from PF2e's documented chat-message
+  shape, not verified live): uses the check's actual degree of success instead of the raw die, so a +12 check
+  that crits on a 15 still celebrates. If your crits don't trigger right, that's the part to report.
+
+**Finishing blow reaction** (*Configure Settings → GM: finishing blow reaction*, off by default): when a
+creature's HP drops to 0 during an active combat, flashes a burst directly on its token on the map (not a dice
+effect — a separate, simpler flash drawn straight onto the canvas) and plays a sound, for everyone. It's off by
+default because it's a visible tell that something just went down; turn it on with *GM: finishing blow sound* to
+pick the sound.
 
 ## 9. All settings explained
 
@@ -213,6 +231,7 @@ look (Holy Halo + an angelic choir by default), a failure rolls your nat 1 look 
 | My landing effect | None | |
 | My nat 20 / nat 1 / landing sound | Crystal Chime / Doom Thud / None | see section 5 |
 | Play Arcane Dice Forge sounds | On | turns all of the above sounds on/off at once |
+| Sound volume | 100 | 0-200, on top of Foundry's interface volume; see section 5 |
 | Seasonal surprises | On | see section 5 |
 | Streak reactions | On | see section 5 |
 | Show other players' trails and effects | On | |
@@ -230,7 +249,8 @@ look (Holy Halo + an angelic choir by default), a failure rolls your nat 1 look 
 **World (GM only):**
 - *d2 ... d100 size*: size multiplier per die type (0.6x-3x) for every Arcane Dice Forge system, e.g. **d20 = 1.6**
   for a chunky d20. Use *Resizable Standard* to get oversized dice with any theme. Needs a reload.
-- *GM: spectacle mode*, *GM: force a landing effect / trail for everyone*, *D&D 5e: smart triggers* — see section 8.
+- *GM: spectacle mode*, *GM: force a landing effect / trail for everyone*, *Smart triggers (D&D 5e / PF2e)*,
+  *GM: finishing blow reaction / sound* — see section 8.
 
 ## 10. For GMs and macro writers
 
@@ -272,6 +292,8 @@ adf.setSpectacle("epic");                         // "calm" | "normal" | "epic",
 adf.forceEffect("ADFExplosion"); adf.forceTrail("hellfire");  // "none" clears either
 adf.preview({ system: "cgd-liquid-galaxy", trail: "fire", effect: "ADFExplosion", results: [20] }); // private preview roll
 console.log(adf.combos);                          // the full combo list ({ name, system, trail, fx20, fx1, ... })
+const code = adf.exportLook();                    // your own look as a short code; pass an actor to export theirs
+adf.importLook(code);                             // apply a code to yourself; pass an actor as a 2nd argument for theirs
 ```
 
 ## 11. Performance, accessibility and seasonal surprises
