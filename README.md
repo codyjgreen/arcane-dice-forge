@@ -9,7 +9,7 @@ mix any of it with any dice.
 
 | | |
 |---|---|
-| **147 animated dice sets** | 104 with something floating inside (blinking eyes, moons, planets, wolves, owls, roses, swords...), 32 swirling liquid cores, 10 glowing-face sets, Flip the Bird |
+| **153 animated dice sets** | 104 with something floating inside (blinking eyes, moons, planets, wolves, owls, roses, swords...), 32 swirling liquid cores, 10 glowing-face sets, 7 Flip the Bird looks |
 | **68 burst effects, 45 trails, 17 sounds** | Fireworks, Explosion, Supernova, Hellfire, Black Hole... Flame, Hearts, Bats, Ghosts, Gold Coins... chimes, fanfares, thunder, a sad trombone... |
 | **Dice Forge window** | Browse and preview every dice set, trail, effect and sound; ~30 one-click combos; `/forge` or Shift+Alt+F |
 | **Mix and match** | Any dice + any trail + any nat 20 / nat 1 / landing effect + sound, picked per player, per character, or forced table-wide by the GM |
@@ -83,7 +83,7 @@ Open the **Dice System** dropdown. Our systems are grouped:
 | **Arcane Dice Forge: Celestial** (17) | Moons with phases, ringed planets, suns, eclipses, comets, a spinning cosmic d20 |
 | **Arcane Dice Forge: Creatures** (29) | Howling wolf, owls, raven, cat, fox, dragon, jellyfish, axolotl, bees, butterflies, kraken... |
 | **Arcane Dice Forge: Relics & Nature** (36) | Roses, tree of life, mushrooms, crystals, sword, crown, ring, potion, grimoire, hourglass, a d20 inside a d20... |
-| **Arcane Dice Forge: Just for Fun** (1) | *Flip the Bird*: a taunting middle finger; thumbs-up on a nat 20, double-down on a nat 1 |
+| **Arcane Dice Forge: Just for Fun** (7) | *Flip the Bird*: a sculpted 3D fist, not a flat icon; thumbs-up on a nat 20, a second finger on a nat 1. 7 looks - molten, cosmic, toxic, frost, gilded, shadow and the classic |
 | **Arcane Dice Forge: Liquid Cores** (32) | Animated swirling cores: galaxy, lava lamp, storm, aurora, bubbles, vortex, flame... |
 | **Arcane Dice Forge: Glowing Faces** (10) | Faces with glowing cracks, runes, circuits or veins (Molten Core, Cinderplate, Frostvein...) |
 | **Arcane Dice Forge** | *Resizable Standard* (normal dice that obey the size sliders) and *Fate Marks* (☀ on 20, † on 1) |
@@ -183,7 +183,7 @@ player and per die type:
 | Silhouette motion | gentle float, or *taunt* (wag, pump and jab) |
 | Nat 20 / Nat 1: silhouette turns into | e.g. a wolf that becomes a crown on a 20 and two skulls on a 1 |
 
-So the 147 sets are really starting points: you can put an eye in a lava lamp, or orbiting bats in a galaxy.
+So the 153 sets are really starting points: you can put an eye in a lava lamp, or orbiting bats in a galaxy.
 
 ## 8. Character dice, GM spectacle and system-aware triggers
 
