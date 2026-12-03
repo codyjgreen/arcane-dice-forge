@@ -23,10 +23,11 @@ export const PATTERNS = {
  * Live-tunable values shared by every liquid-core material. Change them at any time and dice on
  * screen update on the next frame. `time` is advanced by advanceClock() so speed changes stay smooth.
  */
-export const LIVE = { time: { value: 0 }, glow: { value: 1 }, speed: 1 };
+export const LIVE = { time: { value: 0 }, glow: { value: 1 }, speed: 1, contrast: { value: 1 }, reducedMotion: false };
 
 export function advanceClock(dtSeconds) {
-  LIVE.time.value += Math.min(dtSeconds, 0.1) * LIVE.speed;
+  const speed = LIVE.reducedMotion ? Math.min(LIVE.speed, 0.15) : LIVE.speed;
+  LIVE.time.value += Math.min(dtSeconds, 0.1) * speed;
 }
 const PATTERN_INDEX = Object.fromEntries(Object.keys(PATTERNS).map((k, i) => [k, i]));
 
@@ -100,6 +101,7 @@ export function buildUniforms(params, timeUniform = LIVE.time) {
     cgdDensity: { value: num(p.density, 100) / 100 },
     cgdGlowK: { value: num(p.glow, 70) / 100 },
     cgdGlobalGlow: LIVE.glow,
+    cgdContrast: LIVE.contrast,
     cgdInc: { value: INCLUSION_INDEX[p.inclusion] ?? 0 },
     cgdIncA: { value: hexToLinear(p.incColorA) },
     cgdIncB: { value: hexToLinear(p.incColorB) },
@@ -144,6 +146,7 @@ uniform float cgdSize;
 uniform float cgdDensity;
 uniform float cgdGlowK;
 uniform float cgdGlobalGlow;
+uniform float cgdContrast;
 uniform float cgdInc;
 uniform vec3 cgdIncA;
 uniform vec3 cgdIncB;
@@ -659,11 +662,11 @@ const FRAGMENT_APPLY = /* glsl */`
   #endif
   vec3 cgdIncCol; float cgdIncA; vec3 cgdIncEmi;
   vec4 cgdCore = cgdMarch(cgdIncCol, cgdIncA, cgdIncEmi);
-  float cgdVis = (1.0 - cgdLabel) * (1.0 - 0.7 * cgdNear);
+  float cgdVis = (1.0 - cgdLabel) * (1.0 - min(0.7 * cgdContrast, 0.95) * cgdNear);
   float cgdA = cgdCore.a * cgdVis;
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdCore.rgb * 0.35, cgdA * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdIncCol * 0.45, cgdIncA * 0.85 * cgdVis);
-  cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * cgdGlobalGlow * (1.0 - 0.6 * cgdNear);
+  cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * cgdGlobalGlow * (1.0 - min(0.6 * cgdContrast, 0.95) * cgdNear);
   cgdGlow += (cgdIncCol * cgdIncA * 0.28 + cgdIncEmi * 0.5 * cgdGlobalGlow) * cgdVis;
   totalEmissiveRadiance += cgdGlow;
 }

@@ -50,6 +50,18 @@ export function registerFxSettings() {
       onChange: (v) => { FX[field] = Number(v) / 100; applyStatic(); }
     });
   }
+  game.settings.register(MODULE_ID, "fx-reduced-motion", {
+    name: "Accessibility: reduced motion",
+    hint: "Slows every liquid core and silhouette animation and turns off the glow pulse, without changing your own speed settings (they're restored if you turn this off).",
+    scope: "client", config: true, type: Boolean, default: false,
+    onChange: (v) => { LIVE.reducedMotion = !!v; applyStatic(); }
+  });
+  game.settings.register(MODULE_ID, "fx-high-contrast", {
+    name: "Accessibility: high-contrast numbers",
+    hint: "Dims the glow around the numbers more strongly so they stay easy to read on bright dice.",
+    scope: "client", config: true, type: Boolean, default: false,
+    onChange: (v) => { LIVE.contrast.value = v ? 1.8 : 1; }
+  });
 }
 
 export function loadFxSettings() {
@@ -59,6 +71,8 @@ export function loadFxSettings() {
     try { v = Number(game.settings.get(MODULE_ID, key)); } catch { /* not registered yet */ }
     FX[field] = (Number.isFinite(v) ? v : def) / 100;
   }
+  try { LIVE.reducedMotion = game.settings.get(MODULE_ID, "fx-reduced-motion") === true; } catch { /* default */ }
+  try { LIVE.contrast.value = game.settings.get(MODULE_ID, "fx-high-contrast") === true ? 1.8 : 1; } catch { /* default */ }
   applyStatic();
 }
 
@@ -75,7 +89,8 @@ export function armCrit(dicemesh, kind) {
   const type = dicemesh.notation?.type ?? dicemesh.shape;
   if (type !== "d20") return;
   const result = parseInt(dicemesh.forcedResult);
-  const dir = result === 20 ? 1 : result === 1 ? -1 : 0;
+  const range = dicemesh.options?.adfCritRange ?? { crit: 20, fumble: 1 };
+  const dir = result >= range.crit ? 1 : result <= range.fumble ? -1 : 0;
   if (!dir) return;
   const orig = dicemesh.material;
   let mat;
@@ -139,7 +154,7 @@ export function startFxLoop() {
     last = now;
     advanceClock(dt);
     pulseClock += Math.min(dt, 0.1) * FX.pulseSpeed;
-    const wave = FX.pulse > 0 ? 1 + FX.pulse * 0.6 * Math.sin(pulseClock * Math.PI) : 1;
+    const wave = !LIVE.reducedMotion && FX.pulse > 0 ? 1 + FX.pulse * 0.6 * Math.sin(pulseClock * Math.PI) : 1;
     LIVE.glow.value = FX.liquidGlow * wave;
     if (faceMaterials.size) {
       const k = FX.faceGlow * wave;

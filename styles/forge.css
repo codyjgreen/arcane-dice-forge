@@ -1,0 +1,25 @@
+/* Arcane Dice Forge window */
+.adf-forge .window-content { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.6rem; overflow: hidden; }
+.adf-forge .adf-head { display: flex; flex-direction: column; gap: 0.4rem; flex: 0 0 auto; }
+.adf-forge .adf-who { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+.adf-forge .adf-season { padding: 0.1rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--color-warm-2, #c96) 30%, transparent); font-size: 0.85em; }
+.adf-forge .adf-summary { display: flex; flex-wrap: wrap; gap: 0.3rem; font-size: 0.82em; }
+.adf-forge .adf-chip { padding: 0.1rem 0.45rem; border-radius: 4px; background: color-mix(in srgb, currentColor 8%, transparent); }
+.adf-forge .adf-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.adf-forge .adf-search { flex: 1 1 12rem; }
+.adf-forge .adf-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+.adf-forge .adf-tabs a { padding: 0.3rem 0.8rem; border-radius: 4px 4px 0 0; cursor: pointer; }
+.adf-forge .adf-tabs a.active { background: color-mix(in srgb, currentColor 14%, transparent); font-weight: bold; }
+.adf-forge .adf-body { flex: 1 1 auto; overflow-y: auto; padding-right: 0.3rem; }
+.adf-forge .adf-body h3 { margin: 0.8rem 0 0.3rem; border: none; }
+.adf-forge .adf-hint { opacity: 0.8; font-size: 0.88em; margin: 0.2rem 0 0.5rem; }
+.adf-forge .adf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.35rem; }
+.adf-forge .adf-item { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.35rem 0.5rem; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); border: 1px solid transparent; }
+.adf-forge .adf-item.active { border-color: color-mix(in srgb, var(--color-warm-1, #e8a33a) 80%, transparent); background: color-mix(in srgb, var(--color-warm-1, #e8a33a) 14%, transparent); }
+.adf-forge .adf-item[hidden] { display: none; }
+.adf-forge .adf-name { display: flex; flex-direction: column; min-width: 0; }
+.adf-forge .adf-name small { opacity: 0.7; font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adf-forge .adf-btns { display: flex; gap: 0.2rem; flex: 0 0 auto; }
+.adf-forge .adf-btns button { padding: 0.1rem 0.45rem; min-width: 2rem; line-height: 1.5; width: auto; }
+.adf-forge .adf-gm label { display: flex; gap: 0.5rem; align-items: center; margin: 0.3rem 0; }
+.adf-forge .adf-gm select { flex: 1; }

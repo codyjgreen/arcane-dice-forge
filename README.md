@@ -1,20 +1,21 @@
 # Arcane Dice Forge
 
 **A huge add-on for [Dice So Nice!](https://foundryvtt.com/packages/dice-so-nice) in Foundry VTT.**
-Animated liquid-core dice with things floating inside them, 68 burst effects, 45 dice trails, nat 20 / nat 1
-reactions, swappable crit faces and 120 themes, and you can mix any of it with any dice.
+Animated liquid-core dice with things floating inside them, 68 burst effects, 45 dice trails, 17 original sounds,
+nat 20 / nat 1 reactions, swappable crit faces and 120 themes — browse and preview all of it from one window, and
+mix any of it with any dice.
 
 ![Things inside the dice](media/dice-eyes.gif)
 
 | | |
 |---|---|
 | **147 animated dice sets** | 104 with something floating inside (blinking eyes, moons, planets, wolves, owls, roses, swords...), 32 swirling liquid cores, 10 glowing-face sets, Flip the Bird |
-| **68 burst effects** | Fireworks, Explosion, Meteor Impact, Heart Explosion, Coin Shower, Supernova, Portal, Hellfire, Black Hole... |
-| **45 dice trails** | Flame, Comet Tail, Rainbow Ribbon, Hearts, Bats, Ghosts, Snowflakes, Gold Coins, Paw Prints... |
-| **Mix and match** | Any dice + any trail + any nat 20 / nat 1 / landing effect, picked per player |
-| **Nat 20 / nat 1** | The die itself reacts, a burst plays around it, and the 20 and 1 faces show themed icons |
-| **120 themes** | Gems, dragonscale, gothic, metals, wood, arcane tech, candy, seasons, elements |
-| **Quality of life** | Live sliders for animation speed and glow, a trail density slider, oversized dice, 26 bundled fonts |
+| **68 burst effects, 45 trails, 17 sounds** | Fireworks, Explosion, Supernova, Hellfire, Black Hole... Flame, Hearts, Bats, Ghosts, Gold Coins... chimes, fanfares, thunder, a sad trombone... |
+| **Dice Forge window** | Browse and preview every dice set, trail, effect and sound; ~30 one-click combos; `/forge` or Shift+Alt+F |
+| **Mix and match** | Any dice + any trail + any nat 20 / nat 1 / landing effect + sound, picked per player, per character, or forced table-wide by the GM |
+| **Nat 20 / nat 1** | The die itself reacts, a burst plays around it, themed crit faces, streak reactions, and (dnd5e) real crit ranges + death saves |
+| **120 themes, seasonal surprises** | Gems, dragonscale, gothic, metals, wood, arcane tech, candy, seasons, elements; automatic Halloween/winter/Valentine's/etc. looks |
+| **Quality of life** | Auto performance throttling, dice preloading, reduced-motion and high-contrast accessibility settings, 26 bundled fonts |
 
 ---
 
@@ -23,15 +24,17 @@ reactions, swappable crit faces and 120 themes, and you can mix any of it with a
 2. [Quick start (2 minutes)](#2-quick-start-2-minutes)
 3. [Choosing your dice](#3-choosing-your-dice)
 4. [Effects and trails (any dice)](#4-effects-and-trails-work-with-any-dice)
-5. [Nat 20 / nat 1](#5-nat-20--nat-1)
-6. [Customising a dice set](#6-customising-a-dice-set-the-gear-menu)
-7. [All settings explained](#7-all-settings-explained)
-8. [For GMs and macro writers](#8-for-gms-and-macro-writers)
-9. [Performance tips](#9-performance-tips)
-10. [Troubleshooting](#10-troubleshooting)
-11. [Gallery](#11-gallery)
-12. [Making your own / contributing](#12-making-your-own)
-13. [Credits & licence](#13-credits--licence)
+5. [The Dice Forge window: combos, sounds and streaks](#5-the-dice-forge-window-combos-sounds-and-streaks)
+6. [Nat 20 / nat 1](#6-nat-20--nat-1)
+7. [Customising a dice set](#7-customising-a-dice-set-the-gear-menu)
+8. [Character dice, GM spectacle and D&D 5e triggers](#8-character-dice-gm-spectacle-and-dd-5e-triggers)
+9. [All settings explained](#9-all-settings-explained)
+10. [For GMs and macro writers](#10-for-gms-and-macro-writers)
+11. [Performance, accessibility and seasonal surprises](#11-performance-accessibility-and-seasonal-surprises)
+12. [Troubleshooting](#12-troubleshooting)
+13. [Gallery](#13-gallery)
+14. [Making your own / contributing](#14-making-your-own)
+15. [Credits & licence](#15-credits--licence)
 
 ---
 
@@ -50,6 +53,10 @@ Updates appear in Foundry's normal **Check for Updates** button on the Add-on Mo
 
 ## 2. Quick start (2 minutes)
 
+**The fast way:** type `/forge` in chat (or press **Shift+Alt+F**), open the **Combos** tab, click ▶ on a few to
+preview them, then **Use** on one you like. Done — skip to step 3.
+
+**The manual way:**
 1. **Pick your dice:** *Game Settings → Dice So Nice! → 3D Dice Settings → Appearance*.
    In **Dice System** choose something from an *Arcane Dice Forge* group, e.g.
    *Arcane Dice Forge: Eyes & Horrors → Floating Dragon's Eye*. Click **Save**.
@@ -57,6 +64,7 @@ Updates appear in Foundry's normal **Check for Updates** button on the Add-on Mo
    - **My dice trail**: e.g. *Flame*
    - **My nat 20 effect**: e.g. *Fireworks* (default: *Radiant Starburst*)
    - **My nat 1 effect**: e.g. *Skull Burst* (default: *Doom Smoke*)
+
 3. Roll a d20 (`/r 1d20` in chat). That's it. Everyone at the table sees your dice, trail and effects.
 
 > **Glow tip:** the glow looks best with Dice So Nice's graphics quality on *High* (Dice So Nice settings →
@@ -107,7 +115,35 @@ keeps their own. Previews of every effect and trail are in the [Gallery](#11-gal
 **Also as Dice So Nice special effects:** all 68 effects are registered in *Dice So Nice → Special Effects* as
 "Arcane Dice Forge: ...". Use that if you want different triggers (e.g. *max on a d8*, or a formula).
 
-## 5. Nat 20 / nat 1
+## 5. The Dice Forge window: combos, sounds and streaks
+
+Picking a dice set, trail, effects and sounds one setting at a time works, but it's slower than it needs to be.
+Open **Arcane Dice Forge → Dice Forge window** from Configure Settings (or type `/forge` in chat, or press
+**Shift+Alt+F**) for a browser with live previews:
+
+| Tab | What it's for |
+|---|---|
+| **Combos** | ~30 ready-made looks (dice + trail + nat 20 / nat 1 effects + sounds that go together), e.g. *Dragonfire*, *Beholder's Lair*, *Pirate's Luck*. Click the ▶ to preview, **Use** to apply to yourself |
+| **Dice sets** | Every Arcane Dice Forge system, with a one-click override that doesn't require going into Dice So Nice's own settings |
+| **Trails** | Preview and pick your trail |
+| **Effects** | Preview and assign an effect to nat 20, nat 1 or landing |
+| **Sounds** | 17 original sounds (chimes, fanfares, a sad trombone, thunder, a war drum...), previewable and assignable the same way |
+| **GM** | Spectacle mode, forcing an effect/trail on everyone, and a reminder of where character dice live (see below) |
+
+**Sounds:** nat 20 / nat 1 / landing can each play a sound, independent of the burst effect. They're synthesized
+specifically for this module (license-free) and use Dice So Nice's own volume and mute settings, so no new audio
+channel to manage. Toggle all of them off with *Configure Settings → Play Arcane Dice Forge sounds*.
+
+**Streak reactions:** turned on by default (*Configure Settings → Streak reactions*). Two natural 20s in a row
+adds a Supernova and a fanfare on top of whatever your nat 20 effect already is; three rolls of 5 or less in a
+row gets a little Sad Rain and a sad trombone, then resets.
+
+**Seasonal surprises:** also on by default. Around Halloween, the winter holidays, New Year's, Valentine's, St
+Patrick's and Friday the 13th, anyone who left their trail and nat 20/1 effects on the defaults gets a matching
+seasonal look for the day automatically (nobody who picked their own look is overridden). Turn it off per-player
+with *Configure Settings → Seasonal surprises*.
+
+## 6. Nat 20 / nat 1
 
 Three things happen on a natural 20 or 1 on a **d20**, and you can control each:
 
@@ -122,7 +158,7 @@ Three things happen on a natural 20 or 1 on a **d20**, and you can control each:
 
 ![Nat 20 / nat 1 reactions](media/dice-crit.gif)
 
-## 6. Customising a dice set (the gear menu)
+## 7. Customising a dice set (the gear menu)
 
 Every liquid-core / inclusion set has a **gear icon** next to the Dice System dropdown. Everything there is per
 player and per die type:
@@ -141,7 +177,28 @@ player and per die type:
 
 So the 147 sets are really starting points: you can put an eye in a lava lamp, or orbiting bats in a galaxy.
 
-## 7. All settings explained
+## 8. Character dice, GM spectacle and D&D 5e triggers
+
+**Character dice:** open any actor's (or NPC's) sheet and click **Dice Forge** in its header. Anything you set
+there — dice, trail, nat 20/1 effects, sounds — is used whenever *that character* rolls, no matter who's holding
+the mouse, and overrides the player's own picks for that roll. Handy for a boss that should always roll fire dice,
+or a PC whose player wants a signature look tied to their sheet instead of their account.
+
+**GM spectacle mode** (*Dice Forge → GM tab*, applies to the whole table instantly):
+- **Calm** – no trails, effects or sounds for anyone. For a quiet roleplay scene.
+- **Normal** – everything works as configured.
+- **Epic** – trail density is doubled and every die gets a landing effect, even if the roller didn't set one.
+
+**Force for everyone:** also in the GM tab, pick a trail or effect that overrides every player's own choice until
+cleared. Useful for a one-off table-wide moment (a thunderclap on every roll during a storm) without asking
+everyone to change their settings.
+
+**D&D 5e smart triggers** (*Configure Settings → D&D 5e: smart triggers*, on by default, dnd5e only): nat 20/1
+effects use the roll's *actual* crit range, so a Champion fighter's 19-20 crit range or Lucky feat adjustments are
+respected rather than always assuming 20. Death saving throws get their own reaction: a success rolls your nat 20
+look (Holy Halo + an angelic choir by default), a failure rolls your nat 1 look (Rest in Peace + a gong).
+
+## 9. All settings explained
 
 *Game Settings → Configure Settings → Arcane Dice Forge*
 
@@ -149,24 +206,33 @@ So the 147 sets are really starting points: you can put an eye in a lava lamp, o
 
 | Setting | Default | Notes |
 |---|---|---|
+| My dice set (override) | Use my Dice So Nice settings | set from the Dice Forge window; a character's own dice (section 8) win over this |
 | My dice trail | None | see section 4 |
 | My nat 20 effect | Radiant Starburst | |
 | My nat 1 effect | Doom Smoke | |
 | My landing effect | None | |
+| My nat 20 / nat 1 / landing sound | Crystal Chime / Doom Thud / None | see section 5 |
+| Play Arcane Dice Forge sounds | On | turns all of the above sounds on/off at once |
+| Seasonal surprises | On | see section 5 |
+| Streak reactions | On | see section 5 |
 | Show other players' trails and effects | On | |
 | Trail density | 100 | 10-300 |
+| Performance | Auto | Auto halves trail density for a couple of seconds if your computer falls behind; see section 11 |
 | Nat 20 / nat 1: dice react | On | |
 | Liquid core: animation speed | 100 | 0 = frozen. Applies instantly |
 | Liquid core: glow | 100 | lower it if numbers are hard to read |
 | Glowing faces: glow | 100 | for the Glowing Faces systems |
 | Glow pulse: strength / speed | 0 / 100 | makes all glowing dice breathe |
+| Accessibility: reduced motion | Off | slows every animation and stops the glow pulse, without losing your own speed settings |
+| Accessibility: high-contrast numbers | Off | dims the glow around numbers more strongly |
 | Nat 20 / nat 1 faces | Each set's own | needs a reload |
 
-**World (GM only):** *d2 ... d100 size*: size multiplier per die type (0.6x-3x) for every Arcane Dice Forge
-system, e.g. **d20 = 1.6** for a chunky d20. Use *Resizable Standard* to get oversized dice with any theme.
-Needs a reload.
+**World (GM only):**
+- *d2 ... d100 size*: size multiplier per die type (0.6x-3x) for every Arcane Dice Forge system, e.g. **d20 = 1.6**
+  for a chunky d20. Use *Resizable Standard* to get oversized dice with any theme. Needs a reload.
+- *GM: spectacle mode*, *GM: force a landing effect / trail for everyone*, *D&D 5e: smart triggers* — see section 8.
 
-## 8. For GMs and macro writers
+## 10. For GMs and macro writers
 
 Force a trail or an effect on specific dice of a roll (any dice system), e.g. a boss attack:
 
@@ -192,21 +258,46 @@ roll.dice[0].options.appearance = { system: "cgd-liquid-dragonseye" };
 System ids: `cgd-liquid-<set>` for liquid / inclusion sets, `cgd-<name>` for glowing faces, `cgd-standard`,
 `cgd-fatemarks`.
 
-## 9. Performance tips
+**Module API** (`game.modules.get("arcane-dice-forge").api`), for macros and other modules:
+
+```js
+const adf = game.modules.get("arcane-dice-forge").api;
+adf.openForge();                                  // open the Dice Forge window for yourself
+adf.openForge({ actor: someActor });              // ...for a specific character/NPC
+adf.applyCombo("dragonfire");                     // apply a combo to yourself
+adf.applyCombo("dragonfire", someActor);          // ...or to a character
+adf.setCharacterLook(someActor, { system: "cgd-liquid-howlingwolf", trail: "galaxy" });
+adf.getCharacterLook(someActor);                  // read it back, or null
+adf.setSpectacle("epic");                         // "calm" | "normal" | "epic", whole table
+adf.forceEffect("ADFExplosion"); adf.forceTrail("hellfire");  // "none" clears either
+adf.preview({ system: "cgd-liquid-galaxy", trail: "fire", effect: "ADFExplosion", results: [20] }); // private preview roll
+console.log(adf.combos);                          // the full combo list ({ name, system, trail, fx20, fx1, ... })
+```
+
+## 11. Performance, accessibility and seasonal surprises
 
 Tested live on Foundry v14 (build 370) + Dice So Nice 6.4.5 in Chrome (RTX 3080 Ti): every one of the 149 dice
 systems rolled with nat 20s and nat 1s, and all 68 effects and 45 trails were played in mixed combinations.
 Typical frame time during a roll: **16.7 ms (60 fps)**, with 95% of frames at or under 17 ms, and no console errors.
 
 - The **first time** a new dice set appears in a session, Dice So Nice paints its faces (~0.2-0.3 s hitch, the same
-  as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads.
-- On a slower computer: lower **Trail density**, set **Liquid core: animation speed** to 0 (frozen cores are almost
-  free), or turn off *Show other players' trails and effects*.
+  as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads,
+  and so is every other active player's chosen dice set, so the first roll anyone makes doesn't hitch.
+- **Performance: Auto** (default, *Configure Settings*) quietly halves your trail density for a couple of seconds
+  any time a roll's frame rate drops below ~30fps, then returns to normal. Set it to *Low* to always run lighter,
+  or *High* to never throttle.
+- On a slower computer: also try lowering **Trail density** yourself, setting **Liquid core: animation speed** to
+  0 (frozen cores are almost free), or turning off *Show other players' trails and effects*.
 - Big rolls (10d6+) with a **landing effect** play one effect per die: keep *My landing effect* on *None* if that's
   too much.
 - Dice So Nice's own *Graphics quality* setting matters most: *Medium* is much cheaper than *High*, but disables glow.
 
-## 10. Troubleshooting
+**Accessibility:** *Accessibility: reduced motion* slows every liquid core swirl and silhouette animation and turns
+off the glow pulse, without changing (or losing) your own speed and pulse settings — turn it back off and they
+return. *Accessibility: high-contrast numbers* dims the glow around the digits more strongly so they stay legible
+on the brightest dice.
+
+## 12. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -217,12 +308,15 @@ Typical frame time during a roll: **16.7 ms (60 fps)**, with 95% of frames at or
 | Others don't see my effects | They may have *Show other players' trails and effects* off |
 | Crit faces didn't change | *Nat 20 / nat 1 faces* needs a page reload (F5) |
 | Oversized dice didn't change | Only Arcane Dice Forge systems are resized; use *Resizable Standard*. Reload after changing |
-| Numbers hard to read | Lower *Liquid core: glow*, or the set's *Core glow* / *Object glow* in its gear menu |
+| Numbers hard to read | Lower *Liquid core: glow*, or the set's *Core glow* / *Object glow* in its gear menu; try *Accessibility: high-contrast numbers* |
+| `/forge` doesn't open anything | Make sure you typed it with nothing else in the chat box, then press Enter |
+| A character always rolls the wrong dice | Check that character's own **Dice Forge** (sheet header) — a character look overrides the player's own picks |
+| Nothing seems to react to my crits | *D&D 5e: smart triggers* uses the roll's real crit range; check it's still enabled if you use a non-20 crit range |
 
 Still stuck? [Open an issue](https://github.com/codyjgreen/arcane-dice-forge/issues) with your Foundry and Dice So
 Nice versions and the browser console log (F12).
 
-## 11. Gallery
+## 13. Gallery
 
 All animations below are recorded from the module's own shaders.
 
@@ -261,7 +355,7 @@ All animations below are recorded from the module's own shaders.
 ![Themes](previews/forge-themes.png)
 ![Glowing face textures](previews/textures.png)
 
-## 12. Making your own
+## 14. Making your own
 
 - New liquid-core set: one line in [`scripts/liquid-sets.js`](scripts/liquid-sets.js), or in
   [`scripts/inclusion-sets.js`](scripts/inclusion-sets.js) for one with something inside.
@@ -273,7 +367,7 @@ All animations below are recorded from the module's own shaders.
 **Releasing:** commit, then `git tag vX.Y.Z && git push origin main --tags`. GitHub Actions builds `module.zip` +
 `module.json` and publishes the release; Foundry servers see the update automatically.
 
-## 13. Credits & licence
+## 15. Credits & licence
 
 Code and generated textures: MIT. Fonts: SIL OFL 1.1. Icons: game-icons.net, CC BY 3.0 (authors in
 [CREDITS.md](CREDITS.md)). Looks inspired by community Dice So Nice packs and real resin dice makers; no assets

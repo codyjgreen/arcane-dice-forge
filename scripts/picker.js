@@ -1,29 +1,55 @@
 /**
- * Per-player effect & trail picker, independent of the dice theme.
+ * Who gets which dice set, trail, effects and sounds - independent of the Dice So Nice theme.
  *
- * Each player picks a trail plus effects for a nat 20, a nat 1 and (optionally) every other landing.
- * Picks are stored as a user flag so every client renders the roller's choices. Effects are handed to
- * Dice So Nice by appending them to the die's own special-effect list, so they play with its usual
- * timing, render loop and cleanup.
+ * A "look" is { system, trail, fx20, fx1, fxLand, snd20, snd1, sndLand }. For every die the look is
+ * resolved in layers (highest wins):
+ *   1. per-die overrides from a macro:      roll.dice[i].options.adfTrail / adfEffect / adfLook
+ *   2. GM forced effect / trail (world settings)
+ *   3. the character's look (actor flag, attached at roll start by rollstart.js)
+ *   4. the player's own picks (user flag, so every client sees the roller's choices)
+ *   5. seasonal surprise (if the player left the defaults)
+ * then GM "spectacle" mode (calm / normal / epic), streak reactions and 5e situations adjust it.
+ *
+ * Effects and sounds are appended to the die's own Dice So Nice special-effect list, so they play with
+ * its timing, volume rules, render loop and cleanup.
  */
 import { EFFECT_CHOICES, EFFECTS } from "./effects.js";
-import { TRAIL_CHOICES, TrailSystem, TRAIL_TUNING } from "./trails.js";
+import { TRAIL_CHOICES, TRAILS, TrailSystem, TRAIL_TUNING } from "./trails.js";
+import { SOUND_CHOICES, soundSfx } from "./sounds.js";
+import { COMBOS, seasonalCombo } from "./combos.js";
 
-const MODULE_ID = "arcane-dice-forge";
+export const MODULE_ID = "arcane-dice-forge";
 const FLAG = "picks";
 
-const PICKS = [
+/** Filled after Dice So Nice is ready (systems are only known then). Mutated in place so the settings UI sees it. */
+export const SYSTEM_CHOICES = { dsn: "Use my Dice So Nice settings" };
+
+export const PICKS = [
+  ["my-system", "My dice set (override)", "Roll this dice set no matter what Dice So Nice is set to. Handy for combos; keep 'Use my Dice So Nice settings' to choose dice in Dice So Nice as usual.", SYSTEM_CHOICES, "dsn", "system"],
   ["my-trail", "My dice trail", "Particles that follow your dice across the table. Everyone sees your trail.", TRAIL_CHOICES, "none", "trail"],
   ["my-fx-20", "My nat 20 effect", "Plays around your d20 when it lands on a natural 20, with any dice theme.", EFFECT_CHOICES, "ADFStarburst", "fx20"],
   ["my-fx-1", "My nat 1 effect", "Plays around your d20 when it lands on a natural 1.", EFFECT_CHOICES, "ADFDoomSmoke", "fx1"],
-  ["my-fx-land", "My landing effect (every other die)", "Plays around every one of your dice when it lands (except nat 20 / nat 1 d20s). Can get busy with big rolls!", EFFECT_CHOICES, "none", "fxLand"]
+  ["my-fx-land", "My landing effect (every other die)", "Plays around every one of your dice when it lands (except nat 20 / nat 1 d20s). Can get busy with big rolls!", EFFECT_CHOICES, "none", "fxLand"],
+  ["my-snd-20", "My nat 20 sound", "Plays on a natural 20 (uses Dice So Nice's volume).", SOUND_CHOICES, "chime", "snd20"],
+  ["my-snd-1", "My nat 1 sound", "Plays on a natural 1.", SOUND_CHOICES, "doom", "snd1"],
+  ["my-snd-land", "My landing sound (every other die)", "Plays for every other die when it lands.", SOUND_CHOICES, "none", "sndLand"]
 ];
+const DEFAULTS = Object.fromEntries(PICKS.map(([, , , , def, field]) => [field, def]));
 
-let showOthers = true;
+const state = {
+  showOthers: true,
+  seasonal: true,
+  streaks: true,
+  sounds: true,
+  performance: "auto"
+};
+let perfLastT = 0, perfSlowSince = 0;
 const trails = new TrailSystem();
 const seen = new WeakSet();
+const history = new Map();          // userId -> last d20 results (most recent last)
 
-function currentPicks() {
+/* ------------------------------------------------------------------ settings */
+export function currentPicks() {
   const out = {};
   for (const [key, , , , def, field] of PICKS) {
     let v = def;
@@ -40,6 +66,14 @@ async function publishPicks() {
   if (JSON.stringify(old) !== JSON.stringify(picks)) await game.user.setFlag(MODULE_ID, FLAG, picks);
 }
 
+/** Apply a look to my own settings (Dice Forge window / API). */
+export async function applyLook(look) {
+  for (const [key, , , , , field] of PICKS) {
+    if (look[field] !== undefined) await game.settings.set(MODULE_ID, key, look[field]);
+  }
+  await publishPicks();
+}
+
 export function registerPickerSettings() {
   for (const [key, name, hint, choices, def] of PICKS) {
     game.settings.register(MODULE_ID, key, {
@@ -47,31 +81,111 @@ export function registerPickerSettings() {
       onChange: () => publishPicks()
     });
   }
+  const bool = (key, name, hint, def, field) => game.settings.register(MODULE_ID, key, {
+    name, hint, scope: "client", config: true, type: Boolean, default: def, onChange: (v) => { state[field] = !!v; }
+  });
+  bool("fx-sounds", "Play Arcane Dice Forge sounds", "Nat 20 / nat 1 / landing sounds (yours and other players').", true, "sounds");
+  bool("fx-seasonal", "Seasonal surprises", "Around Halloween, winter holidays, New Year, Valentine's, St Patrick's and Friday the 13th, players who kept the default trail/effects get a matching seasonal look.", true, "seasonal");
+  bool("fx-streaks", "Streak reactions", "Two natural 20s in a row get an extra celebration; three rolls of 5 or less in a row get a little sympathy.", true, "streaks");
+  game.settings.register(MODULE_ID, "fx-performance", {
+    name: "Performance",
+    hint: "Auto: if your computer can't keep up with a roll's trails for a couple of seconds, trail density is quietly halved until things catch up. High: never throttle. Low: always run at half trail density.",
+    scope: "client", config: true, type: String, default: "auto",
+    choices: { auto: "Auto (recommended)", high: "High (never throttle)", low: "Low (always lighter)" },
+    onChange: (v) => { state.performance = v; perfSlowSince = 0; TRAIL_TUNING.autoScale = v === "low" ? 0.5 : 1; }
+  });
   game.settings.register(MODULE_ID, "fx-trail-density", {
     name: "Trail density",
     hint: "How many trail particles are drawn (100 = normal). Lower it for a subtler trail or on slower computers.",
     scope: "client", config: true, type: Number, range: { min: 10, max: 300, step: 10 }, default: 100,
     onChange: (v) => { TRAIL_TUNING.density = Number(v) / 100; }
   });
-  game.settings.register(MODULE_ID, "fx-show-others", {
-    name: "Show other players' trails and effects",
-    hint: "Turn off to only see your own Arcane Dice Forge trails and effects.",
-    scope: "client", config: true, type: Boolean, default: true,
-    onChange: (v) => { showOthers = !!v; }
+  bool("fx-show-others", "Show other players' trails and effects", "Turn off to only see your own Arcane Dice Forge trails and effects.", true, "showOthers");
+
+  // ---- GM (world) controls
+  game.settings.register(MODULE_ID, "gm-spectacle", {
+    name: "GM: spectacle mode",
+    hint: "Calm = no trails, effects or sounds for anyone (serious scenes). Epic = double trails and a landing effect on every die. Changes apply instantly for everyone.",
+    scope: "world", config: true, type: String, default: "normal",
+    choices: { calm: "Calm (no trails / effects / sounds)", normal: "Normal", epic: "Epic (more of everything)" }
+  });
+  game.settings.register(MODULE_ID, "gm-force-effect", {
+    name: "GM: force a landing effect for everyone",
+    hint: "Every die rolled by anyone plays this effect when it lands, until set back to None.",
+    scope: "world", config: true, type: String, choices: EFFECT_CHOICES, default: "none"
+  });
+  game.settings.register(MODULE_ID, "gm-force-trail", {
+    name: "GM: force a trail for everyone",
+    hint: "Every die rolled by anyone uses this trail, until set back to None.",
+    scope: "world", config: true, type: String, choices: TRAIL_CHOICES, default: "none"
+  });
+  game.settings.register(MODULE_ID, "gm-5e-triggers", {
+    name: "D&D 5e: smart triggers",
+    hint: "Use the system's own critical / fumble (e.g. 19-20 crit range) for nat 20 / nat 1 effects, and celebrate or mourn death saves.",
+    scope: "world", config: true, type: Boolean, default: true
   });
 }
 
 export function initPicker() {
-  try { showOthers = game.settings.get(MODULE_ID, "fx-show-others") !== false; } catch { /* default */ }
-  try { TRAIL_TUNING.density = Number(game.settings.get(MODULE_ID, "fx-trail-density")) / 100 || 1; } catch { /* default */ }
+  const get = (k, d) => { try { return game.settings.get(MODULE_ID, k); } catch { return d; } };
+  state.showOthers = get("fx-show-others", true) !== false;
+  state.seasonal = get("fx-seasonal", true) !== false;
+  state.streaks = get("fx-streaks", true) !== false;
+  state.sounds = get("fx-sounds", true) !== false;
+  state.performance = get("fx-performance", "auto");
+  TRAIL_TUNING.density = Number(get("fx-trail-density", 100)) / 100 || 1;
+  TRAIL_TUNING.autoScale = state.performance === "low" ? 0.5 : 1;
   publishPicks();
 }
 
-function picksFor(userId) {
+/** Called once Dice So Nice is ready: list every dice system for the "My dice set" setting. */
+export function fillSystemChoices(dice3d) {
+  for (const [id, sys] of dice3d.DiceFactory.systems) {
+    if (id === "standard" || id.startsWith("cgd")) SYSTEM_CHOICES[id] = `${sys.group && sys.group !== sys.name ? sys.group.replace("Arcane Dice Forge: ", "") + " - " : ""}${sys.name}`;
+  }
+}
+
+/* ------------------------------------------------------------------ resolution */
+export function picksFor(userId) {
   const user = game.users?.get(userId);
   const flag = user?.getFlag(MODULE_ID, FLAG);
-  if (flag) return flag;
+  if (flag) return { ...DEFAULTS, ...flag };
   if (userId === game.user?.id) return currentPicks();
+  return { ...DEFAULTS };
+}
+
+/** The look a roller's dice use before per-die details (character look, then player picks + seasonal). */
+export function lookFor(userId, actorLook = null) {
+  let look = { ...picksFor(userId) };
+  if (state.seasonal && !actorLook) {
+    const sid = seasonalCombo();
+    if (sid) {
+      const s = COMBOS[sid];
+      if (look.trail === DEFAULTS.trail) look.trail = s.trail;
+      if (look.fx20 === DEFAULTS.fx20) look.fx20 = s.fx20;
+      if (look.fx1 === DEFAULTS.fx1) look.fx1 = s.fx1;
+    }
+  }
+  if (actorLook) look = { ...look, ...Object.fromEntries(Object.entries(actorLook).filter(([, v]) => v != null && v !== "")) };
+  return look;
+}
+
+function spectacle() {
+  try { return game.settings.get(MODULE_ID, "gm-spectacle") || "normal"; } catch { return "normal"; }
+}
+function gmForced(key) {
+  try { const v = game.settings.get(MODULE_ID, key); return v && v !== "none" ? v : null; } catch { return null; }
+}
+
+function streakBonus(owner, type, result) {
+  if (!state.streaks || type !== "d20" || !Number.isFinite(result)) return null;
+  const h = history.get(owner) ?? [];
+  h.push(result);
+  if (h.length > 5) h.shift();
+  history.set(owner, h);
+  const n = h.length;
+  if (n >= 2 && h[n - 1] === 20 && h[n - 2] === 20) return { fx: "ADFSupernova", snd: "fanfare" };
+  if (n >= 3 && h.slice(-3).every((r) => r <= 5)) { h.length = 0; return { fx: "ADFSadRain", snd: "trombone" }; }
   return null;
 }
 
@@ -79,27 +193,51 @@ function picksFor(userId) {
 export function pickerFrame(now) {
   const box = game.dice3d?.box;
   if (!box) return;
+  if (state.performance === "auto") {
+    const dt = perfLastT ? now - perfLastT : 16.7;
+    perfLastT = now;
+    const list0 = box.throwEngine?.diceList ?? [];
+    if (list0.length) {
+      if (dt > 33) { if (!perfSlowSince) perfSlowSince = now; }
+      else if (dt < 22) perfSlowSince = 0;
+      TRAIL_TUNING.autoScale = perfSlowSince && now - perfSlowSince > 1500 ? 0.5 : 1;
+    } else { perfSlowSince = 0; TRAIL_TUNING.autoScale = 1; }
+  }
+  const mode = spectacle();
+  TRAIL_TUNING.mode = mode === "epic" ? 2 : 1;
   const list = box.throwEngine?.diceList ?? [];
   for (const dicemesh of list) {
     if (seen.has(dicemesh)) continue;
     seen.add(dicemesh);
     const owner = dicemesh.options?.owner ?? game.user?.id;
-    if (owner !== game.user?.id && !showOthers) continue;
-    const picks = picksFor(owner) ?? {};
-    // per-die overrides from a macro / system: roll.dice[i].options.adfTrail / .adfEffect
+    if (owner !== game.user?.id && !state.showOthers) continue;
+    if (mode === "calm") { dicemesh.userData.adfTrail = null; continue; }
     const ov = dicemesh.options ?? {};
-    const trail = ov.adfTrail ?? picks.trail;
-    dicemesh.userData.adfTrail = trail && trail !== "none" ? trail : null;
+    const look = lookFor(owner, ov.adfLook ?? null);
+
+    const trail = gmForced("gm-force-trail") ?? ov.adfTrail ?? look.trail;
+    dicemesh.userData.adfTrail = trail && trail !== "none" && TRAILS[trail] ? trail : null;
     if (ov.ghost) continue;                                      // result unknown to this client
+
     const type = dicemesh.notation?.type ?? dicemesh.shape;
     const result = parseInt(dicemesh.forcedResult);
-    let fx = picks.fxLand;
-    if (type === "d20" && result === 20) fx = picks.fx20;
-    else if (type === "d20" && result === 1) fx = picks.fx1;
-    if (ov.adfEffect) fx = ov.adfEffect;
-    if (fx && fx !== "none" && EFFECTS[fx]) {
-      dicemesh.specialEffects = [...(dicemesh.specialEffects ?? []), { specialEffect: fx, options: {} }];
+    // system-aware crit/fumble (rollstart.js marks adfCrit from e.g. a 19-20 crit range)
+    const range = ov.adfCritRange ?? { crit: 20, fumble: 1 };
+    const crit = type !== "d20" || !Number.isFinite(result) ? 0 : result >= range.crit ? 1 : result <= range.fumble ? -1 : 0;
+    let fx = crit > 0 ? look.fx20 : crit < 0 ? look.fx1 : look.fxLand;
+    let snd = crit > 0 ? look.snd20 : crit < 0 ? look.snd1 : look.sndLand;
+    if (ov.adfDeathSave && !crit) {
+      if (result >= 10) { fx = "ADFHalo"; snd = "angelic"; } else { fx = "ADFTombstone"; snd = "gong"; }
     }
+    if (mode === "epic" && (!fx || fx === "none")) fx = "ADFStarburst";
+    fx = gmForced("gm-force-effect") ?? ov.adfEffect ?? fx;
+
+    const extra = [];
+    if (fx && fx !== "none" && EFFECTS[fx]) extra.push({ specialEffect: fx, options: {} });
+    const bonus = streakBonus(owner, type, result);
+    if (bonus) { extra.push({ specialEffect: bonus.fx, options: {} }); snd = bonus.snd; }
+    if (state.sounds && snd && snd !== "none") { const s = soundSfx(snd); if (s) extra.push(s); }
+    if (extra.length) dicemesh.specialEffects = [...(dicemesh.specialEffects ?? []), ...extra];
   }
   try {
     trails.update(now, box, (m) => m.userData?.adfTrail);

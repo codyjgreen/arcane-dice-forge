@@ -12,7 +12,7 @@ const T_ = (name, rate, layer) => {
 };
 
 /** Player multiplier for how many trail particles are emitted (Configure Settings). */
-export const TRAIL_TUNING = { density: 1 };
+export const TRAIL_TUNING = { density: 1, autoScale: 1 };
 
 export const TRAILS = {
   sparkle: T_("Golden Sparkle", 16, { shape: "star", colors: ["#fff4c0", "#ffb020"], size: [0.45, 0.05], life: 0.9, radius: 0.4, drift: [0, 0.4, 0], flicker: 0.4 }),
@@ -122,7 +122,7 @@ export class TrailSystem {
       if (dist < 1e-4 || dist > 50) { st.x = pos.x; st.y = pos.y; st.z = pos.z; continue; }
       const p = this.pool(id, dicemesh, unit);
       if (!p) continue;
-      st.acc += dist * TRAILS[id].rate * TRAIL_TUNING.density;
+      st.acc += dist * TRAILS[id].rate * TRAIL_TUNING.density * TRAIL_TUNING.autoScale * (TRAIL_TUNING.mode ?? 1);
       const n = Math.min(Math.floor(st.acc), 40);
       st.acc -= Math.floor(st.acc);
       const o = p.aOrigin.array, b = p.aBorn.array;

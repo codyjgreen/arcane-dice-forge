@@ -23,7 +23,10 @@ import { registerFxSettings, loadFxSettings, startFxLoop, trackFaceMaterial, arm
 import { INCLUSION_SETS } from "./inclusion-sets.js";
 import { ICON_INDEX } from "./icons.js";
 import { makeEffectClasses } from "./effects.js";
-import { registerPickerSettings, initPicker, pickerFrame } from "./picker.js";
+import { registerPickerSettings, initPicker, pickerFrame, fillSystemChoices, applyLook, picksFor } from "./picker.js";
+import { registerRollStart, characterLook } from "./rollstart.js";
+import { registerForgeUI, openForge, previewLook } from "./forge-app.js";
+import { COMBOS } from "./combos.js";
 
 const MODULE_ID = "arcane-dice-forge";
 const T = `modules/${MODULE_ID}/textures`;
@@ -166,6 +169,24 @@ Hooks.once("init", () => {
 Hooks.once("init", () => {
   registerPickerSettings();
   registerFxSettings();
+  registerForgeUI();
+  registerRollStart();
+  // public API for macros and other modules
+  game.modules.get(MODULE_ID).api = {
+    openForge,
+    preview: previewLook,
+    combos: COMBOS,
+    applyCombo: (id, actor = null) => {
+      const { name, season, friday13, ...look } = COMBOS[id] ?? {};
+      if (!name) throw new Error(`Unknown combo ${id}`);
+      return actor ? actor.setFlag(MODULE_ID, "look", look) : applyLook(look);
+    },
+    setCharacterLook: (actor, look) => actor.setFlag(MODULE_ID, "look", look),
+    getCharacterLook: characterLook,
+    setSpectacle: (mode) => game.settings.set(MODULE_ID, "gm-spectacle", mode),
+    forceEffect: (id = "none") => game.settings.set(MODULE_ID, "gm-force-effect", id),
+    forceTrail: (id = "none") => game.settings.set(MODULE_ID, "gm-force-trail", id)
+  };
 });
 
 /* ------------------------------------------------------------------ nat 20 / nat 1 faces */
@@ -456,6 +477,20 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
       } catch (err) {
         console.warn(`${MODULE_ID} | special effects not registered`, err);
       }
+    }
+
+    fillSystemChoices(dice3d);
+
+    // Preload other active players' chosen dice set too, not just our own (which Dice So Nice already preloads),
+    // so the first roll anyone makes this session doesn't hitch while materials are built.
+    try {
+      for (const user of game.users ?? []) {
+        if (user.id === game.user.id || !user.active) continue;
+        const sys = picksFor(user.id)?.system;
+        if (sys && sys !== "dsn" && sys.startsWith("cgd")) dice3d.preloadPresets(sys).catch(() => {});
+      }
+    } catch (err) {
+      console.warn(`${MODULE_ID} | preload of other players' dice failed`, err);
     }
 
     console.log(`${MODULE_ID} | registered ${COLORSETS.length + FORGE_COLORSETS.length} themes, ${GLOW_SYSTEMS.length} glowing systems, ${liquidCount} liquid-core systems`);
