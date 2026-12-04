@@ -388,6 +388,7 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
     const DiceSystem = await loadDiceSystemClass();
     SPRITES.index = ICON_INDEX;
     SPRITES.image = await loadImage(`${T}/icons/atlas.png`);
+    SPRITES.smoke = await loadImage(`${T}/smoke.png`);
 
     // ---- glowing face systems
     for (const sys of GLOW_SYSTEMS) {

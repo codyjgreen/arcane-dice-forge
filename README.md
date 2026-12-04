@@ -1,7 +1,7 @@
 # Arcane Dice Forge
 
 **A huge add-on for [Dice So Nice!](https://foundryvtt.com/packages/dice-so-nice) in Foundry VTT.**
-Animated liquid-core dice with things floating inside them, 68 burst effects, 45 dice trails, 17 original sounds,
+Animated liquid-core dice with things floating inside them, 68 burst effects, 46 dice trails, 17 original sounds,
 nat 20 / nat 1 reactions, swappable crit faces and 120 themes — browse and preview all of it from one window, and
 mix any of it with any dice.
 
@@ -10,7 +10,7 @@ mix any of it with any dice.
 | | |
 |---|---|
 | **153 animated dice sets** | 104 with something floating inside (blinking eyes, moons, planets, wolves, owls, roses, swords...), 32 swirling liquid cores, 10 glowing-face sets, 7 Flip the Bird looks |
-| **68 burst effects, 45 trails, 17 sounds** | Fireworks, Explosion, Supernova, Hellfire, Black Hole... Flame, Hearts, Bats, Ghosts, Gold Coins... chimes, fanfares, thunder, a sad trombone... |
+| **68 burst effects, 46 trails, 17 sounds** | Fireworks, Explosion, Supernova, Hellfire, Black Hole... Flame, Hearts, Bats, Ghosts, Gold Coins... chimes, fanfares, thunder, a sad trombone... |
 | **Dice Forge window** | Browse and preview every dice set, trail, effect and sound; ~30 one-click combos; `/forge` or Shift+Alt+F |
 | **Mix and match** | Any dice + any trail + any nat 20 / nat 1 / landing effect + sound, picked per player, per character, or forced table-wide by the GM |
 | **Nat 20 / nat 1** | The die itself reacts, a burst plays around it, themed crit faces, streak reactions, and (dnd5e) real crit ranges + death saves |
@@ -305,7 +305,7 @@ adf.importLook(code);                             // apply a code to yourself; p
 ## 11. Performance, accessibility and seasonal surprises
 
 Tested live on Foundry v14 (build 370) + Dice So Nice 6.4.5 in Chrome (RTX 3080 Ti): every one of the 149 dice
-systems rolled with nat 20s and nat 1s, and all 68 effects and 45 trails were played in mixed combinations.
+systems rolled with nat 20s and nat 1s, and all 68 effects and 45 trails were played (46 since v7.4.0) in mixed combinations.
 Typical frame time during a roll: **16.7 ms (60 fps)**, with 95% of frames at or under 17 ms, and no console errors.
 
 v7.3.0 was checked again on the same Foundry build and Dice So Nice version in Chrome (RTX 5090): liquid

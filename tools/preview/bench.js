@@ -440,6 +440,7 @@ window.bench.ready = (async () => {
   resize();
   SPRITES.index = ICON_INDEX;
   SPRITES.image = await loadImage("../../textures/icons/atlas.png");
+  SPRITES.smoke = await loadImage("../../textures/smoke.png");
   if (SPRITES.image) {
     const tex = new THREE.CanvasTexture(SPRITES.image);
     tex.flipY = false;

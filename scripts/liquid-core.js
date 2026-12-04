@@ -72,8 +72,8 @@ export const INCLUSIONS = {
 const INCLUSION_INDEX = Object.fromEntries(Object.keys(INCLUSIONS).map((k, i) => [k, i]));
 export const EYE_PUPILS = { round: 0, slit: 1, goat: 2 };
 
-/** The icon atlas texture (set once by the host: Foundry module or preview). */
-export const SPRITES = { texture: null, index: {} };
+/** The icon atlas texture (set once by the host: Foundry module or preview), and the smoke puff sprite. */
+export const SPRITES = { texture: null, index: {}, smoke: null, smokeTexture: null };
 
 /**
  * Baked tileable value noise, shared by every liquid-core material.

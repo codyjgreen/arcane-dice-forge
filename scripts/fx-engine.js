@@ -24,6 +24,7 @@ export const PARTICLE_VS = /* glsl */`
 attribute vec2 aCorner;
 attribute vec4 aSeed;
 attribute vec3 aOrigin;
+attribute vec3 aVel;
 attribute float aBorn;
 uniform float uTime;
 uniform float uMotion;
@@ -46,6 +47,7 @@ varying vec2 vC;
 varying float vLife;
 varying float vAge;
 varying vec4 vSeed;
+varying float vFloor;
 
 vec3 adfMotion(vec4 s, float age, float life) {
   float ang = s.x * 6.2831853;
@@ -82,8 +84,9 @@ vec3 adfMotion(vec4 s, float age, float life) {
   } else if (uMotion < 8.5) {                // confetti
     float w = 0.7 * s.y;
     p = normalize(vec3(cos(ang) * w, 1.0, sin(ang) * w)) * dist + g + vec3(sin(age * 4.0 + ang), 0.0, cos(age * 3.3 + ang)) * uFlutter;
-  } else {                                   // trail: small jitter, drift, flutter
-    p = (s.xyz - 0.5) * uRadius + g + vec3(sin(age * 5.0 + ang), 0.0, cos(age * 4.0 + ang)) * uFlutter * age;
+  } else {                                   // trail: small jitter, drift, flutter, and a little of the die's own momentum
+    p = (s.xyz - 0.5) * uRadius + g + vec3(sin(age * 5.0 + ang), 0.0, cos(age * 4.0 + ang)) * uFlutter * age
+        + aVel * (1.0 - exp(-3.0 * age)) / 3.0;
   }
   return p + uDrift * age;
 }
@@ -93,6 +96,8 @@ void main() {
   float life = clamp(age / (uLife * (0.6 + 0.4 * aSeed.z)), 0.0, 1.0);
   vec3 local = adfMotion(aSeed, max(age, 0.0), life) * uUnit;
   vec4 wp = modelMatrix * vec4(aOrigin + local, 1.0);
+  // particles sink into the table softly instead of ending at a hard line
+  vFloor = smoothstep(uFloor - 0.02 * uUnit, uFloor + 0.3 * uUnit, wp.y);
   wp.y = max(wp.y, uFloor);
   vec4 mv = viewMatrix * wp;
   float size = mix(uSize.x, uSize.y, life) * uUnit * min(max(age, 0.0) * 12.0, 1.0);
@@ -132,10 +137,13 @@ uniform float uAdditive;
 uniform float uFlicker;
 uniform float uTime;
 uniform sampler2D uAtlas;
+uniform sampler2D uSmoke;
+uniform float uHasSmoke;
 varying vec2 vC;
 varying float vLife;
 varying float vAge;
 varying vec4 vSeed;
+varying float vFloor;
 
 vec3 adfHue(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -155,11 +163,18 @@ void main() {
     vec2 st = (cell + vec2(vC.x * 0.5 + 0.5, 0.5 - vC.y * 0.5)) / ${GRID.toFixed(1)};
     a = textureLod(uAtlas, st, 0.0).a + textureLod(uAtlas, st, 2.5).a * 0.35;
   }
-  else if (uShape < 4.5) a = smoothstep(1.0, 0.15, d) * 0.5;
+  else if (uShape < 4.5) {
+    // smoke: the cloud texture (each puff showing a different part of it) inside a soft round falloff,
+    // or a plain soft blob when the texture hasn't loaded
+    float blob = smoothstep(1.0, 0.15, d) * 0.5;
+    vec2 suv = vC * 0.36 + 0.5 + (vSeed.xy - 0.5) * 0.26;
+    float puff = texture2D(uSmoke, suv).r * smoothstep(1.0, 0.2, d) * 0.75;
+    a = mix(blob, puff, uHasSmoke);
+  }
   else a = (1.0 - abs(vC.x)) * smoothstep(1.0, 0.2, abs(vC.y));
-  if (d > 1.0 && uShape < 2.5) discard;
+  if (d > 1.0 && uShape < 4.5) discard;
   vec3 col = uRainbow > 0.5 ? adfHue(vSeed.x + vAge * 0.35) : mix(uColA, uColB, uColorBy > 0.5 ? vLife : vSeed.y);
-  float fade = pow(max(1.0 - vLife, 0.0), 1.2);
+  float fade = pow(max(1.0 - vLife, 0.0), 1.2) * vFloor;
   if (uShape > 3.5 && uShape < 4.5) fade *= min(vLife * 5.0, 1.0);
   if (uFlicker > 0.0) fade *= 1.0 - uFlicker * step(0.5, fract(sin(floor(uTime * 18.0) + vSeed.x * 91.7) * 43758.5));
   a = clamp(a * fade, 0.0, 1.0);
@@ -321,13 +336,17 @@ export function threeFrom(dicemesh) {
   };
 }
 
-/** Icon atlas texture shared by inclusions, effects and trails. */
+/** Icon atlas texture shared by inclusions, effects and trails (and the smoke puff sprite). */
 export function ensureAtlas(T) {
-  if (!SPRITES.texture && SPRITES.image && T?.map) {
-    const tex = new T.map.constructor(SPRITES.image);
-    tex.flipY = false;
-    tex.needsUpdate = true;
-    SPRITES.texture = tex;
+  if (T?.map) {
+    for (const [image, key] of [[SPRITES.image, "texture"], [SPRITES.smoke, "smokeTexture"]]) {
+      if (!SPRITES[key] && image) {
+        const tex = new T.map.constructor(image);
+        tex.flipY = false;
+        tex.needsUpdate = true;
+        SPRITES[key] = tex;
+      }
+    }
   }
   return SPRITES.texture;
 }
@@ -407,7 +426,9 @@ export function particleUniforms(L, time, unit, atlas) {
     uAdditive: { value: add ? 1 : 0 },
     uFlicker: { value: L.flicker ?? 0 },
     uFloor: { value: 0.01 * unit },
-    uAtlas: { value: atlas }
+    uAtlas: { value: atlas },
+    uSmoke: { value: SPRITES.smokeTexture },
+    uHasSmoke: { value: SPRITES.smokeTexture ? 1 : 0 }
   };
 }
 
@@ -422,7 +443,8 @@ function perInstance(T, array, itemSize, dynamic = false) {
 
 /**
  * Geometry for `count` camera-facing quads: one quad drawn `count` times, each instance with its own
- * seed and, for trails, its own spawn point and birth time. Returns { geometry, aOrigin, aBorn }.
+ * seed and, for trails, its own spawn point, birth time and a little of the die's velocity.
+ * Returns { geometry, aOrigin, aBorn, aVel }.
  *
  * Instancing keeps the buffers a quarter of the size of four real vertices per particle, which matters
  * most for trail pools that are re-uploaded every frame.
@@ -440,10 +462,12 @@ export function particleGeometry(T, count, trail = false) {
   const born = new Float32Array(count).fill(trail ? -1e6 : 0);
   const aOrigin = perInstance(T, origin, 3, trail);
   const aBorn = perInstance(T, born, 1, trail);
+  const aVel = perInstance(T, new Float32Array(count * 3), 3, trail);
   g.setAttribute("aSeed", perInstance(T, seed, 4));
   g.setAttribute("aOrigin", aOrigin);
   g.setAttribute("aBorn", aBorn);
-  return { geometry: g, aOrigin, aBorn };
+  g.setAttribute("aVel", aVel);
+  return { geometry: g, aOrigin, aBorn, aVel };
 }
 
 /** Mesh for a particle layer. `free` is an optional list of spare materials to reuse. */

@@ -22,7 +22,8 @@ export const TRAILS = {
   fire: T_("Flame", 20, { shape: "dot", colors: ["#ffe680", "#ff2a00"], colorBy: "life", size: [0.35, 0.6], life: 0.7, radius: 0.3, drift: [0, 1.2, 0] }),
   blueflame: T_("Blue Flame", 20, { shape: "dot", colors: ["#e0ffff", "#2a6aff"], colorBy: "life", size: [0.35, 0.6], life: 0.7, radius: 0.3, drift: [0, 1.2, 0] }),
   hellfire: T_("Hellfire", 20, { shape: "dot", colors: ["#ff8a30", "#600000"], colorBy: "life", size: [0.4, 0.7], life: 0.8, radius: 0.35, drift: [0, 1.4, 0], flicker: 0.3 }),
-  embers: T_("Embers", 14, { shape: "dot", colors: ["#ffd060", "#ff3000"], size: [0.26, 0.04], life: 1.4, radius: 0.5, drift: [0, 0.9, 0], flutter: 0.4, flicker: 0.5 }),
+  embers: T_("Embers", 14, { shape: "spark", colors: ["#ffd060", "#ff3000"], size: [0.3, 0.05], life: 1.4, radius: 0.5, drift: [0, 0.9, 0], flutter: 0.4, flicker: 0.5 }),
+  sparks: T_("Sparks", 44, { shape: "spark", colors: ["#fff4c8", "#ff7a20"], colorBy: "life", size: [0.62, 0.12], life: 0.6, radius: 0.4, gravity: 3, flicker: 0.4 }),
   smoke: T_("Smoke", 7, { shape: "smoke", colors: ["#606060", "#202020"], size: [0.4, 1.2], life: 1.4, radius: 0.3, drift: [0, 0.6, 0] }),
   shadow: T_("Shadow", 9, { shape: "smoke", colors: ["#20002a", "#000000"], size: [0.5, 1.1], life: 1.2, radius: 0.25, drift: [0, 0.3, 0] }),
   void: T_("Void Rift", 22, { shape: "dot", colors: ["#d090ff", "#3a0a70"], colorBy: "life", size: [0.45, 0.1], life: 0.8, radius: 0.5, drift: [0, 0.3, 0] }),
@@ -97,7 +98,7 @@ export class TrailSystem {
     mesh.visible = false;   // nothing alive in it yet
     this.scene.add(mesh);
     p = {
-      mesh, aOrigin: made.aOrigin, aBorn: made.aBorn, next: 0, count: recipe.layer.count, unit,
+      mesh, aOrigin: made.aOrigin, aBorn: made.aBorn, aVel: made.aVel, next: 0, count: recipe.layer.count, unit,
       life: (recipe.layer.life ?? 1.2) + (recipe.layer.delay ?? 0), lastEmit: -Infinity
     };
     this.pools.set(id, p);
@@ -121,7 +122,9 @@ export class TrailSystem {
       if (!id || !TRAILS[id]) continue;
       const pos = (dicemesh.parent ?? dicemesh).position;
       let st = this.state.get(dicemesh);
-      if (!st) { st = { x: pos.x, y: pos.y, z: pos.z, acc: 0 }; this.state.set(dicemesh, st); continue; }
+      if (!st) { st = { x: pos.x, y: pos.y, z: pos.z, acc: 0, t: now }; this.state.set(dicemesh, st); continue; }
+      const dt = Math.min(Math.max((now - st.t) / 1000, 1 / 240), 0.25);
+      st.t = now;
       const dx = pos.x - st.x, dy = pos.y - st.y, dz = pos.z - st.z;
       const dist = Math.hypot(dx, dy, dz) / unit;
       if (dist < 1e-4 || dist > 50) { st.x = pos.x; st.y = pos.y; st.z = pos.z; continue; }
@@ -136,21 +139,31 @@ export class TrailSystem {
       st.acc += dist * TRAILS[id].rate * TRAIL_TUNING.density * TRAIL_TUNING.autoScale * (TRAIL_TUNING.mode ?? 1);
       const n = Math.min(Math.floor(st.acc), 40);
       st.acc -= Math.floor(st.acc);
-      const o = p.aOrigin.array, b = p.aBorn.array;
+      const o = p.aOrigin.array, b = p.aBorn.array, v = p.aVel.array;
+      // a little of the die's own momentum, so particles keep drifting its way and sparks stretch along its path
+      const inv = 0.22 / (dt * unit);
+      let vx = dx * inv, vy = dy * inv, vz = dz * inv;
+      const sp = Math.hypot(vx, vy, vz);
+      if (sp > 3) { const k = 3 / sp; vx *= k; vy *= k; vz *= k; }
       const i0 = p.next;
       for (let k = 0; k < n; k++) {
         const f = (k + 1) / n;
         const i = (i0 + k) % p.count;
         o[i * 3] = st.x + dx * f; o[i * 3 + 1] = st.y + dy * f; o[i * 3 + 2] = st.z + dz * f;
+        v[i * 3] = vx; v[i * 3 + 1] = vy; v[i * 3 + 2] = vz;
         b[i] = this.time.value - (1 - f) * 0.016;
       }
       if (n) {
         // send only the instances that changed to the GPU (the ring can wrap around the end)
         const wrap = i0 + n > p.count;
-        p.aOrigin.addUpdateRange(i0 * 3, (wrap ? p.count - i0 : n) * 3);
-        p.aBorn.addUpdateRange(i0, wrap ? p.count - i0 : n);
-        if (wrap) { p.aOrigin.addUpdateRange(0, (i0 + n - p.count) * 3); p.aBorn.addUpdateRange(0, i0 + n - p.count); }
-        p.aOrigin.needsUpdate = true;
+        const head = wrap ? p.count - i0 : n;
+        for (const attr of [p.aOrigin, p.aVel]) {
+          attr.addUpdateRange(i0 * 3, head * 3);
+          if (wrap) attr.addUpdateRange(0, (i0 + n - p.count) * 3);
+          attr.needsUpdate = true;
+        }
+        p.aBorn.addUpdateRange(i0, head);
+        if (wrap) p.aBorn.addUpdateRange(0, i0 + n - p.count);
         p.aBorn.needsUpdate = true;
         p.lastEmit = now;
         p.mesh.visible = true;
