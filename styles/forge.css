@@ -7,21 +7,44 @@
 .adf-forge .adf-chip { padding: 0.1rem 0.45rem; border-radius: 4px; background: color-mix(in srgb, currentColor 8%, transparent); }
 .adf-forge .adf-row { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .adf-forge .adf-search { flex: 1 1 12rem; }
-.adf-forge .adf-share .adf-lookcode { flex: 1 1 10rem; font-family: var(--font-mono, monospace); font-size: 0.78em; opacity: 0.85; }
+.adf-forge .adf-share .adf-lookcode,
 .adf-forge .adf-share .adf-importcode { flex: 1 1 10rem; font-family: var(--font-mono, monospace); font-size: 0.78em; }
-.adf-forge .adf-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
-.adf-forge .adf-tabs a { padding: 0.3rem 0.8rem; border-radius: 4px 4px 0 0; cursor: pointer; }
-.adf-forge .adf-tabs a.active { background: color-mix(in srgb, currentColor 14%, transparent); font-weight: bold; }
+.adf-forge .adf-share .adf-lookcode { opacity: 0.85; }
+
+/* tabs */
+.adf-forge .adf-tabs { display: flex; gap: 0.15rem; border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+.adf-forge .adf-tabs button { width: auto; border: none; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; background: transparent; padding: 0.35rem 0.8rem; line-height: 1.4; cursor: pointer; }
+.adf-forge .adf-tabs button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.adf-forge .adf-tabs button[aria-selected="true"] { border-bottom-color: var(--color-warm-1, #e8a33a); font-weight: bold; }
+
+/* filters */
+.adf-forge .adf-filters { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.adf-forge .adf-tag { width: auto; padding: 0.1rem 0.6rem; border-radius: 999px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: transparent; font-size: 0.85em; line-height: 1.5; cursor: pointer; }
+.adf-forge .adf-tag:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.adf-forge .adf-tag[aria-pressed="true"] { background: color-mix(in srgb, var(--color-warm-1, #e8a33a) 26%, transparent); border-color: color-mix(in srgb, var(--color-warm-1, #e8a33a) 80%, transparent); }
+.adf-forge .adf-count { opacity: 0.65; font-size: 0.9em; }
+
+/* the list */
 .adf-forge .adf-body { flex: 1 1 auto; overflow-y: auto; padding-right: 0.3rem; }
 .adf-forge .adf-body h3 { margin: 0.8rem 0 0.3rem; border: none; }
 .adf-forge .adf-hint { opacity: 0.8; font-size: 0.88em; margin: 0.2rem 0 0.5rem; }
-.adf-forge .adf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.35rem; }
-.adf-forge .adf-item { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.35rem 0.5rem; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); border: 1px solid transparent; }
-.adf-forge .adf-item.active { border-color: color-mix(in srgb, var(--color-warm-1, #e8a33a) 80%, transparent); background: color-mix(in srgb, var(--color-warm-1, #e8a33a) 14%, transparent); }
-.adf-forge .adf-item[hidden] { display: none; }
+.adf-forge .adf-empty { opacity: 0.7; text-align: center; margin: 1.5rem 0; }
+.adf-forge .adf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.35rem; }
+.adf-forge .adf-grid-wide { grid-template-columns: repeat(auto-fill, minmax(18.5rem, 1fr)); }
+.adf-forge .adf-card { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; padding: 0.3rem 0.45rem; border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); border: 1px solid transparent; }
+.adf-forge .adf-card.active { border-color: color-mix(in srgb, var(--color-warm-1, #e8a33a) 80%, transparent); background: color-mix(in srgb, var(--color-warm-1, #e8a33a) 14%, transparent); }
+.adf-forge .adf-card[hidden],
+.adf-forge .adf-body h3[hidden] { display: none; }
+.adf-forge .adf-thumb { width: 3rem; height: 3rem; border-radius: 6px; background-image: var(--adf-sheet); background-size: var(--adf-sheet-w) var(--adf-sheet-h); background-position: calc(var(--x) * -3rem) calc(var(--y) * -3rem); background-repeat: no-repeat; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
+.adf-forge .adf-thumb-icon { display: grid; place-items: center; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 1.2rem; }
 .adf-forge .adf-name { display: flex; flex-direction: column; min-width: 0; }
 .adf-forge .adf-name small { opacity: 0.7; font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .adf-forge .adf-btns { display: flex; gap: 0.2rem; flex: 0 0 auto; }
 .adf-forge .adf-btns button { padding: 0.1rem 0.45rem; min-width: 2rem; line-height: 1.5; width: auto; }
+.adf-forge .adf-btns button[aria-pressed="true"] .fa-star { color: var(--color-warm-1, #e8a33a); }
+
+/* a clear focus ring for keyboard users */
+.adf-forge :is(button, input, select, a):focus-visible { outline: 2px solid var(--color-warm-1, #e8a33a); outline-offset: 1px; }
+
 .adf-forge .adf-gm label { display: flex; gap: 0.5rem; align-items: center; margin: 0.3rem 0; }
 .adf-forge .adf-gm select { flex: 1; }

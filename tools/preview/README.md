@@ -39,6 +39,19 @@ Example: `?set=dragonsblood&effect=ADFStarburst&trail=fire&t=1.75&bare=1`
 `window.bench` has `show()`, `play()`, `measure()`, the `sets` / `effects` / `trails` id lists, and `debug` for
 the scene internals.
 
+## The Forge window
+
+`/tools/preview/forge.html` opens the real Dice Forge window in a plain page, with stand-ins for the few Foundry
+globals it touches (no Foundry needed; Font Awesome comes from a CDN for the icons).
+
+| Parameter | Meaning |
+|---|---|
+| `tab` | `combos`, `dice`, `trails`, `effects`, `sounds` or `gm` |
+| `actor` | opens it in character mode |
+| `theme` | `light` for the light theme |
+| `w`, `h` | window size in pixels (the real one opens at 900x740) |
+| `sheet` | shows that tab's thumbnail sprite sheet at full size instead of the window |
+
 ## How close it is to Foundry
 
 The die is a flat-shaded icosahedron with a canvas label atlas and a glass material, lit by a neutral room,

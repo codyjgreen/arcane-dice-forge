@@ -119,7 +119,12 @@ keeps their own. Previews of every effect and trail are in the [Gallery](#11-gal
 
 Picking a dice set, trail, effects and sounds one setting at a time works, but it's slower than it needs to be.
 Open **Arcane Dice Forge → Dice Forge window** from Configure Settings (or type `/forge` in chat, or press
-**Shift+Alt+F**) for a browser with live previews:
+**Shift+Alt+F**) for a browser with live previews.
+
+Every dice set, trail and effect has a thumbnail drawn from its own recipe — the set's colours and whatever
+floats inside it, the effect's ground and particles, the trail's particles — so you can browse by eye. **Effects**
+has mood filters (Triumph, Disaster, Fire, Storm...) and **Dice sets** has group filters; both combine with the
+search box. The tabs work with the arrow keys, and the list keeps its place when you apply something.
 
 | Tab | What it's for |
 |---|---|

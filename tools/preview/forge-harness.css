@@ -1,0 +1,31 @@
+/* Just enough of Foundry's window chrome and theme variables to judge the Forge window outside Foundry. */
+:root {
+  color-scheme: dark;
+  --color-background: #23221d;
+  --color-foreground: #eee;
+  --color-warm-1: #e8a33a;
+  --color-warm-2: #c96;
+  --font-mono: ui-monospace, Consolas, monospace;
+}
+html.light {
+  color-scheme: light;
+  --color-background: #f4f1e8;
+  --color-foreground: #1c1b18;
+  --color-warm-1: #b9741a;
+  --color-warm-2: #c96;
+}
+body { margin: 0; background: color-mix(in srgb, var(--color-background) 80%, #000); color: var(--color-foreground);
+  font: 14px/1.4 "Signika", "Segoe UI", system-ui, sans-serif; }
+#stage { padding: 1rem; }
+.window { width: 860px; max-width: calc(100vw - 2rem); height: 720px; display: flex; flex-direction: column;
+  background: var(--color-background); border: 1px solid #000; border-radius: 6px; box-shadow: 0 0 24px #0008; }
+.window-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem;
+  background: color-mix(in srgb, var(--color-background) 70%, #000); border-bottom: 1px solid #000; }
+.window-title { flex: 1; margin: 0; font-size: 1rem; }
+.header-button { width: 2rem; height: 1.6rem; line-height: 1; }
+.window-content { flex: 1; min-height: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { background: color-mix(in srgb, currentColor 10%, transparent); border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 3px; padding: 0.15rem 0.5rem; cursor: pointer; }
+input, select { background: color-mix(in srgb, currentColor 6%, transparent); border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 3px; padding: 0.15rem 0.35rem; }
