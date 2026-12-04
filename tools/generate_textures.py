@@ -8,6 +8,7 @@ Change SEED to get a fresh variation of every texture.
 import math
 import os
 import random
+from contextlib import contextmanager
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -77,6 +78,26 @@ def lerp_colors(t, stops):
 
 def save_rgb(arr, name):
     Image.fromarray(np.clip(arr * 255, 0, 255).astype(np.uint8), "RGB").save(os.path.join(OUT, name))
+
+
+@contextmanager
+def local_noise(seed):
+    """Run a block with its own noise streams, then put the shared ones back exactly as they were.
+
+    The generators above are shared and consumed in order, so a recipe that draws a different amount of
+    noise would silently change every texture made after it. A redone recipe keeps its original lines (they
+    move the shared streams on as before), then runs its new version inside this block.
+    """
+    global rng
+    saved = (rng, rng.bit_generator.state, random.getstate())
+    rng = np.random.default_rng(seed)
+    random.seed(seed)
+    try:
+        yield
+    finally:
+        rng, state, rstate = saved
+        rng.bit_generator.state = state
+        random.setstate(rstate)
 
 
 def save_rgba(rgb, alpha, name):
@@ -371,6 +392,15 @@ def forge_textures():
     spec = np.clip(gaussian_filter((np.roll(blob, 4, 0) - blob).clip(0, 1), 1.5) * 2, 0, 1)
     save_gray(np.clip(0.35 + blob * 0.3 + spec * 0.4, 0, 1), "f_ooze.png")
     save_gray(gaussian_filter(0.3 + blob * 0.6, 2), "f_ooze_bump.png")
+    # redone: domed blobs, darker creases between them, a broader wet highlight
+    with local_noise(SEED + 1):
+        f = warp(fbm(5, 3), 30)
+        blob = smoothstep_np(0.42, 0.6, f)
+        dome = smoothstep_np(0.42, 0.95, f)
+        crease = np.exp(-((f - 0.42) ** 2) / 0.0012)
+        spec = np.clip(gaussian_filter((np.roll(blob, 6, 0) - np.roll(blob, 6, 1)).clip(0, 1), 2.2) * 3, 0, 1)
+        save_gray(np.clip(0.3 + blob * 0.2 + dome * 0.28 - crease * 0.16 + spec * 0.5, 0, 1), "f_ooze.png")
+        save_gray(gaussian_filter(0.25 + dome * 0.7, 1.5), "f_ooze_bump.png")
 
     # tendrils: thorny vine web
     def vines(dr):
@@ -406,6 +436,12 @@ def forge_textures():
     c = lines_img(claws, 1.0)
     save_gray(np.clip(0.55 - c * 0.5 + (fbm(4, 6) - 0.5) * 0.15, 0, 1), "f_claws.png")
     save_gray(np.clip(0.6 - c * 0.6, 0, 1), "f_claws_bump.png")
+    # redone: a raised, lighter torn rim around each gash so it reads as a cut into the surface
+    with local_noise(SEED + 6):
+        c = lines_img(claws, 1.0)
+        rim = np.clip(gaussian_filter(c, 3.0) * 1.8, 0, 1)
+        save_gray(np.clip(0.5 + (fbm(4, 6) - 0.5) * 0.15 + rim * (1 - c) * 0.16 - c * 0.6, 0, 1), "f_claws.png")
+        save_gray(np.clip(0.6 + rim * 0.25 - c * 0.7, 0, 1), "f_claws_bump.png")
 
     # hammered metal dimples
     d1, d2, cell, pts = voronoi(70)
@@ -418,6 +454,16 @@ def forge_textures():
     g = 0.5 + (fbm(5, 8) - 0.5) * 0.35 - (sp > 0.97) * 0.35 + (sp < 0.02) * 0.3
     save_gray(np.clip(gaussian_filter(g, 0.5), 0, 1), "f_granite.png")
     save_gray(np.clip(0.6 - (sp > 0.97) * 0.4 + fbm(4, 10) * 0.2, 0, 1), "f_granite_bump.png")
+    # redone: interlocking crystals of different shades under the speckle
+    with local_noise(SEED + 4):
+        d1, d2, cell, _ = voronoi(150)
+        n = cell.max() + 1
+        shade = (rng.random(n) - 0.5) * 0.24
+        sp = rng.random((S, S))
+        g = (0.5 + shade[cell] + (fbm(5, 8) - 0.5) * 0.25 - (sp > 0.975) * 0.35 + (sp < 0.02) * 0.3
+             - np.exp(-((d2 - d1) ** 2) / 1.5) * 0.08)
+        save_gray(np.clip(gaussian_filter(g, 0.5), 0, 1), "f_granite.png")
+        save_gray(np.clip(0.6 + shade[cell] - (sp > 0.975) * 0.4 + fbm(4, 10) * 0.2, 0, 1), "f_granite_bump.png")
 
     # vertical streaks
     st = zoom(rng.random((1, 48)), (S, S / 48), order=1)[:S, :S]
@@ -428,11 +474,34 @@ def forge_textures():
     br = gaussian_filter(rng.random((S, S)), (0.3, 18))
     br = norm(br) * 0.35 + 0.45 + np.sin(xx / S * 2 * math.pi) * 0.04
     save_gray(np.clip(br, 0, 1), "f_brushed.png")
+    # redone: two scales of brushing, a diagonal sheen, a few stray scratches
+    with local_noise(SEED + 3):
+        br1 = norm(gaussian_filter(rng.random((S, S)), (0.3, 22)))
+        br2 = norm(gaussian_filter(rng.random((S, S)), (0.6, 6)))
+        sheen = np.exp(-(((xx + yy * 0.35) / S - 0.55) ** 2) / 0.02) * 0.2
+
+        def scratches(dr):
+            for _ in range(14):
+                x, y = random.uniform(0, S), random.uniform(0, S)
+                a = random.uniform(-0.12, 0.12)
+                L = random.uniform(40, 160)
+                dr.line([(x, y), (x + math.cos(a) * L, y + math.sin(a) * L)], fill=random.randint(90, 200), width=1)
+        sc = lines_img(scratches, 0.5)
+        save_gray(np.clip(0.34 + br1 * 0.3 + br2 * 0.12 + sheen - sc * 0.14 + (fbm(3, 3) - 0.5) * 0.06, 0, 1), "f_brushed.png")
 
     # ink wash swirls
     f = warp(warp(fbm(5, 2, 0.55), 30), 15)
     ink = smoothstep_np(0.5, 0.75, f) * 0.8 + np.exp(-((f - 0.5) ** 2) / 0.0006) * 0.3
     save_gray(np.clip(0.8 - ink * 0.75, 0, 1), "f_ink.png")
+    # redone: three washes of ink with darker pooled edges, on grained paper
+    with local_noise(SEED + 2):
+        f = warp(warp(fbm(5, 2, 0.55), 30), 15)
+        wash = smoothstep_np(0.38, 0.5, f)
+        mid = smoothstep_np(0.5, 0.62, f)
+        deep = smoothstep_np(0.62, 0.76, f)
+        pool = np.exp(-((f - 0.38) ** 2) / 0.0004) * 0.22 + np.exp(-((f - 0.5) ** 2) / 0.0004) * 0.18
+        grain = (fbm(3, 64) - 0.5) * 0.08
+        save_gray(np.clip(0.86 - wash * 0.2 - mid * 0.24 - deep * 0.3 - pool + grain, 0, 1), "f_ink.png")
 
     # ocean waves
     w = np.sin((yy + np.sin(xx / 18) * 9 + fbm(3, 3) * 25) / 9)
@@ -480,6 +549,12 @@ def forge_textures():
     # duality swirl: two-tone warped swirl
     dual = warp(np.sin(ang * 1 + rr / 30) * 0.5 + 0.5, 20)
     save_gray(np.clip(0.2 + smoothstep_np(0.4, 0.6, dual) * 0.6 + (fbm(3, 6) - 0.5) * 0.1, 0, 1), "f_duality.png")
+    # redone: a soft glowing seam where the two tones meet, and a darker outer edge
+    with local_noise(SEED + 5):
+        dual = warp(np.sin(ang + rr / 30) * 0.5 + 0.5, 20)
+        band = np.exp(-((dual - 0.5) ** 2) / 0.006)
+        vign = 1 - np.clip(rr / (S * 0.75), 0, 1) ** 2 * 0.35
+        save_gray(np.clip((0.2 + smoothstep_np(0.4, 0.6, dual) * 0.55 + band * 0.14 + (fbm(3, 6) - 0.5) * 0.1) * vign, 0, 1), "f_duality.png")
 
     # circuit traces (overlay)
     def traces(dr):
@@ -554,11 +629,49 @@ def forge_textures():
     bd = lines_img(border, 0.6)
     col = np.where((bd > 0.3)[..., None] & (bd < 0.6)[..., None], np.array([0.2, 0.55, 0.25]), np.array([0.95, 0.75, 0.3]))
     save_rgba(col, np.clip(bd * 1.4, 0, 1), "f_manuscript.png")
+    # redone: a bevelled gilt frame with corner arcs, alternating green and ruby gems, and the ruled lines of a page
+    with local_noise(SEED + 8):
+        def border2(dr):
+            dr.rectangle([8, 8, S - 9, S - 9], outline=255, width=5)
+            dr.rectangle([19, 19, S - 20, S - 20], outline=210, width=2)
+            for (cx, cy, a0) in ((19, 19, 0), (S - 20, 19, 90), (S - 20, S - 20, 180), (19, S - 20, 270)):
+                dr.arc([cx - 24, cy - 24, cx + 24, cy + 24], a0, a0 + 90, fill=220, width=2)
+                dr.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=255)
+            for k in range(13):
+                p = 34 + k * (S - 68) / 12
+                for (x, y) in ((p, 13.5), (p, S - 13.5), (13.5, p), (S - 13.5, p)):
+                    dr.ellipse([x - 3, y - 3, x + 3, y + 3], fill=150)
+        bd = lines_img(border2, 0.6)
+
+        def ruling(dr):
+            for y in range(44, S - 40, 22):
+                dr.line([(38, y), (S - 38, y)], fill=255, width=1)
+        rl = lines_img(ruling, 0.5)
+        shade = 0.78 + 0.22 * fbm(3, 16)
+        bevel = 0.85 + 0.15 * np.clip(1 - (xx + yy) / (2 * S), 0, 1)      # brighter toward the top left
+        gold = np.array([0.95, 0.75, 0.3]) * (shade * bevel)[..., None]
+        gems = ((xx // 16 + yy // 16) % 2 == 0)[..., None]
+        gemcol = np.where(gems, np.array([0.2, 0.6, 0.28]), np.array([0.75, 0.12, 0.16]))
+        col = np.where(((bd > 0.35) & (bd < 0.62))[..., None], gemcol, gold)
+        ink = np.clip(rl, 0, 1) * 0.16 * (1 - np.clip(bd * 2, 0, 1))
+        col = col * (1 - ink[..., None]) + np.array([0.3, 0.18, 0.08]) * ink[..., None]
+        save_rgba(col, np.clip(np.clip(bd * 1.4, 0, 1) + ink, 0, 1), "f_manuscript.png")
 
     # hologram grid (RGBA)
     grid = np.maximum(np.exp(-((xx % 24) ** 2) / 2), np.exp(-((yy % 24) ** 2) / 2)) * 0.7
     scan = (np.sin(yy * 1.2) * 0.5 + 0.5) * 0.15
     save_rgba(np.dstack([np.full((S, S), 0.4), np.ones((S, S)), np.ones((S, S))]), np.clip(grid + scan, 0, 1), "f_holo.png")
+    # redone: a fine grid with brighter major lines, dots at the crossings, a diagonal light sweep and a soft edge
+    with local_noise(SEED + 7):
+        minor = np.maximum(np.exp(-(((xx + 8) % 16 - 8) ** 2) / 0.9), np.exp(-(((yy + 8) % 16 - 8) ** 2) / 0.9))
+        major = np.maximum(np.exp(-(((xx + 32) % 64 - 32) ** 2) / 2.5), np.exp(-(((yy + 32) % 64 - 32) ** 2) / 2.5))
+        dots = np.exp(-(((xx % 16 - 8) ** 2) + ((yy % 16 - 8) ** 2)) / 2.5)
+        sweep = np.exp(-(((xx - yy) / S - 0.15) ** 2) / 0.012)
+        scan = (np.sin(yy * 1.2) * 0.5 + 0.5) * 0.1
+        vign = 1 - np.clip(np.hypot(xx - S / 2, yy - S / 2) / (S * 0.72), 0, 1) ** 3 * 0.5
+        a = np.clip(minor * 0.4 + major * 0.75 + dots * 0.3 + sweep * 0.22 + scan, 0, 1) * vign
+        col = lerp_colors(np.clip(major + sweep * 0.5, 0, 1), [(0, (0.3, 0.92, 1.0)), (1, (0.9, 1.0, 1.0))])
+        save_rgba(col, a, "f_holo.png")
 
     # sparks (RGBA)
     m = np.zeros((S, S))
