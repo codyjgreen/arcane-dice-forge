@@ -48,6 +48,7 @@ varying float vLife;
 varying float vAge;
 varying vec4 vSeed;
 varying float vFloor;
+varying float vClear;
 
 vec3 adfMotion(vec4 s, float age, float life) {
   float ang = s.x * 6.2831853;
@@ -100,6 +101,11 @@ void main() {
   vFloor = smoothstep(uFloor - 0.02 * uUnit, uFloor + 0.3 * uUnit, wp.y);
   wp.y = max(wp.y, uFloor);
   vec4 mv = viewMatrix * wp;
+  // keep the resting die's faces clear: a particle that sits between the camera and the die fades out, so
+  // the number on the face stays readable
+  vec4 mvc = viewMatrix * modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float off = length(mv.xy - mvc.xy) / uUnit;
+  vClear = mv.z > mvc.z ? smoothstep(0.6, 1.2, off) : 1.0;
   float size = mix(uSize.x, uSize.y, life) * uUnit * min(max(age, 0.0) * 12.0, 1.0);
   vec2 corner = aCorner;
   if (uRot != 0.0) {
@@ -144,6 +150,7 @@ varying float vLife;
 varying float vAge;
 varying vec4 vSeed;
 varying float vFloor;
+varying float vClear;
 
 vec3 adfHue(float h) {
   return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
@@ -174,7 +181,7 @@ void main() {
   else a = (1.0 - abs(vC.x)) * smoothstep(1.0, 0.2, abs(vC.y));
   if (d > 1.0 && uShape < 4.5) discard;
   vec3 col = uRainbow > 0.5 ? adfHue(vSeed.x + vAge * 0.35) : mix(uColA, uColB, uColorBy > 0.5 ? vLife : vSeed.y);
-  float fade = pow(max(1.0 - vLife, 0.0), 1.2) * vFloor;
+  float fade = pow(max(1.0 - vLife, 0.0), 1.2) * vFloor * vClear;
   if (uShape > 3.5 && uShape < 4.5) fade *= min(vLife * 5.0, 1.0);
   if (uFlicker > 0.0) fade *= 1.0 - uFlicker * step(0.5, fract(sin(floor(uTime * 18.0) + vSeed.x * 91.7) * 43758.5));
   a = clamp(a * fade, 0.0, 1.0);

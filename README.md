@@ -95,6 +95,13 @@ The **Theme** dropdown has 120 *Arcane Dice Forge* themes (gems, dragonscale, go
 Themes work with Dice So Nice's normal dice, *Resizable Standard* and *Fate Marks*.
 (Liquid-core and glowing systems bring their own look, so they ignore the theme.)
 
+**How the liquid dice look.** The cores are lit from the sky and stay level with gravity, so flames and
+bubbles rise toward the top of the screen however the die lies. Ribbons fold and stretch like a thick
+liquid, and the core has a surface (a meniscus and two highlights) and real depth. What floats inside is
+shaded as a charm of coloured glass instead of a flat silhouette, and the rising bubbles are proper spheres
+with a rim and a glint. The numbers sit on a dark plate, effect particles keep off the resting die's faces,
+and when an effect lights the die up it does so with a rim around the silhouette that leaves the digits alone.
+
 ## 4. Effects and trails (work with ANY dice)
 
 Your effects and trail are chosen **separately from your dice**, so a galaxy die can have an explosion effect and

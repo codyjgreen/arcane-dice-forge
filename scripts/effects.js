@@ -290,6 +290,10 @@ function glowColor(recipe) {
 /**
  * Give this die its own copy of its material so it can glow in the effect's colour without tinting every
  * other die that shares the material. Returns what is needed to animate and undo it, or null.
+ *
+ * A liquid-core die is lit through its own shader (a rim around the silhouette that leaves the numbers
+ * alone). Its uniform object is created on the original first, so the copy shares it: the shader patch is
+ * handed the original material when the copy compiles.
  */
 function startDieGlow(dicemesh, color) {
   if (dicemesh?.userData?.adfCritMaterial) return null;        // a nat 20 / nat 1 die already reacts on its own
@@ -300,9 +304,11 @@ function startDieGlow(dicemesh, color) {
   mat.onBeforeCompile = orig.onBeforeCompile;
   if (orig.mixer) mat.mixer = orig.mixer;
   mat.customProgramCacheKey = orig.customProgramCacheKey;
+  const liquid = !!orig.userData?.adfCrit;                     // set by the liquid-core shader patch
+  if (liquid) orig.userData.adfDieGlow ??= { value: [0, 0, 0] };
   mat.userData = { ...orig.userData };                         // keep the textures in there by reference
   dicemesh.material = mat;
-  return { mat, base: mat.emissive.clone(), intensity: mat.emissiveIntensity ?? 1, color: new orig.emissive.constructor(color) };
+  return { mat, liquid, base: mat.emissive.clone(), intensity: mat.emissiveIntensity ?? 1, color: new orig.emissive.constructor(color) };
 }
 
 /** A short jolt of the whole dice overlay, for the effects that hit hard. */
@@ -387,8 +393,14 @@ export function makeEffectClasses(DiceSFX) {
           // the die lights up in the effect's colour, holds, and settles back
           const up = Math.min(Math.max(t / 0.12, 0), 1), down = 1 - Math.min(Math.max((t - dur * 0.35) / (dur * 0.45), 0), 1);
           const w = up * down;
-          this.glow.mat.emissive.copy(this.glow.base).lerp(this.glow.color, w);
-          this.glow.mat.emissiveIntensity = this.glow.intensity * (1 + 1.6 * w);
+          const g = this.glow;
+          if (g.liquid) {
+            g.mat.userData.adfDieGlow.value = [g.color.r * w, g.color.g * w, g.color.b * w];
+          } else {
+            // other dice: a gentler tint, so their glowing numbers don't wash out
+            g.mat.emissive.copy(g.base).lerp(g.color, w * 0.7);
+            g.mat.emissiveIntensity = g.intensity * (1 + 0.7 * w);
+          }
         }
         if (t > dur) this.destroy();
       }
@@ -401,8 +413,12 @@ export function makeEffectClasses(DiceSFX) {
         }
         this.layers = [];
         if (this.glow) {
-          this.glow.mat.emissive.copy(this.glow.base);
-          this.glow.mat.emissiveIntensity = this.glow.intensity;
+          if (this.glow.liquid) {
+            this.glow.mat.userData.adfDieGlow.value = [0, 0, 0];
+          } else {
+            this.glow.mat.emissive.copy(this.glow.base);
+            this.glow.mat.emissiveIntensity = this.glow.intensity;
+          }
           // the copy was only ours while the die still wears it (a second effect on the same die may have taken over)
           if (this.dicemesh?.material === this.glow.mat) this.glow.mat.dispose();
           this.glow = null;

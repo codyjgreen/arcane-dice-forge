@@ -153,7 +153,8 @@ function updateCrits(now, wave) {
       mat.userData.adfCrit.value = e.dir * ease;
     } else {
       const k = FX.faceGlow * wave;
-      if (e.dir > 0) mat.emissiveIntensity = e.base * k * (1 + ease * (0.45 + 0.25 * Math.sin(now / 120)));
+      // a gentler flare than it used to be: these faces have glowing numbers, and they have to stay readable
+      if (e.dir > 0) mat.emissiveIntensity = e.base * k * (1 + ease * (0.22 + 0.12 * Math.sin(now / 120)));
       else mat.emissiveIntensity = e.base * k * Math.max(0.08, 1 - ease * 0.9) * (Math.random() < 0.15 * ease ? 2.5 : 1);
     }
   }
