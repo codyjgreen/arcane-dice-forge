@@ -631,13 +631,14 @@ float cgdSpriteHit(vec3 rof, vec3 rdf, vec3 c, float size, float flip, float t, 
 }
 
 // front-to-back: liquid volume, stopping at the inclusion, which is composited behind the liquid in front of it
-vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
+vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi, out vec3 sheen) {
   vec3 ro = vCgdPos / vCgdR;
   vec3 rd = normalize(vCgdPos - vCgdCam);
   float t = cgdTime * cgdSpeed * (1.0 + 1.5 * max(cgdCrit, 0.0));
   incCol = vec3(0.0);
   incA = 0.0;
   incEmi = vec3(0.0);
+  sheen = vec3(0.0);
 
   float tHit = 3.0;
   vec3 hitCol = vec3(0.0);
@@ -730,9 +731,19 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
       if (dot(p, p) > 1.0) continue;
       vec2 f = cgdField(p, t);
       float a = clamp(f.x * cgdDensity * dt * 2.5 * (1.0 + 0.6 * max(-cgdCrit, 0.0)), 0.0, 1.0);  // dt = chord / STEPS
-      acc.rgb += (1.0 - acc.a) * a * cgdPal(f.y);
+      // light falls from above, so the top of the core reads brighter than the bottom
+      acc.rgb += (1.0 - acc.a) * a * cgdPal(f.y) * (0.78 + 0.34 * p.y / R);
       acc.a += (1.0 - acc.a) * a;
       if (acc.a > 0.97) break;
+    }
+    // the surface of the liquid: a soft rim where the view grazes it, and a glint from the light above
+    // (only for rays that reach the core: a missed ray has no surface to light)
+    if (h > 0.0) {
+      float chord = min(sqrt(h) / R, 1.0);           // 1 through the middle, 0 at the edge
+      float rim = pow(max(1.0 - chord, 0.0), 3.0);
+      vec3 p0 = ro + rd * s0;
+      float glint = pow(max(dot(reflect(rd, normalize(p0)), normalize(vCgdUp * 0.8 + vCgdFwd * 0.6)), 0.0), 70.0);
+      sheen = mix(cgdColB, cgdColC, 0.4) * (rim * 0.2 + glint * 0.6) * critK;
     }
   }
   if (hitA > 0.0) {
@@ -770,14 +781,15 @@ const FRAGMENT_APPLY = /* glsl */`
       }
     #endif
   #endif
-  vec3 cgdIncCol; float cgdIncA; vec3 cgdIncEmi;
-  vec4 cgdCore = cgdMarch(cgdIncCol, cgdIncA, cgdIncEmi);
+  vec3 cgdIncCol; float cgdIncA; vec3 cgdIncEmi; vec3 cgdSheen;
+  vec4 cgdCore = cgdMarch(cgdIncCol, cgdIncA, cgdIncEmi, cgdSheen);
   float cgdVis = (1.0 - cgdLabel) * (1.0 - min(0.7 * cgdContrast, 0.95) * cgdNear);
   float cgdA = cgdCore.a * cgdVis;
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdCore.rgb * 0.35, cgdA * 0.8);
   diffuseColor.rgb = mix(diffuseColor.rgb, cgdIncCol * 0.45, cgdIncA * 0.85 * cgdVis);
   cgdGlow = cgdCore.rgb * cgdA * cgdGlowK * cgdGlobalGlow * (1.0 - min(0.6 * cgdContrast, 0.95) * cgdNear);
   cgdGlow += (cgdIncCol * cgdIncA * 0.28 + cgdIncEmi * 0.5 * cgdGlobalGlow) * cgdVis;
+  cgdGlow += cgdSheen * cgdGlowK * cgdGlobalGlow * cgdVis;
   totalEmissiveRadiance += cgdGlow;
 }
 `;
