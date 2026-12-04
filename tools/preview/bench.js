@@ -215,7 +215,7 @@ const box = {
   scene,
   dicefactory: { baseScale: 1 },
   throwEngine: { diceList: [] },
-  diceScene: { animatedDiceDetected: false }
+  diceScene: { animatedDiceDetected: false, camera }
 };
 class DiceSFXShim {
   constructor(b, dicemesh) { this.box = b; this.dicemesh = dicemesh; this.destroyed = false; }

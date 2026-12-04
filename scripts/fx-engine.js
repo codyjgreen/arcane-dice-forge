@@ -339,6 +339,7 @@ export function threeFrom(dicemesh) {
     Geometry: mesh.geometry.constructor,
     Attribute: mesh.geometry.getAttribute("position").constructor,
     Material: mat.constructor,
+    Vector3: mesh.position?.constructor,
     map: mat.map ?? null
   };
 }
@@ -515,7 +516,8 @@ export function layersDuration(layers) {
 }
 
 /* ------------------------------------------------------------------ light pillar (beam) */
-// A vertical shaft of light that turns about its own axis to face the camera.
+// A shaft of light rising from the die. It is drawn along the camera's own up direction, so it still reads
+// as a pillar when the camera looks steeply down at the table (where a world-vertical shaft is seen end-on).
 export const BEAM_VS = /* glsl */`
 attribute vec2 aCorner;
 uniform float uUnit;
@@ -525,9 +527,9 @@ varying vec2 vC;
 void main() {
   vC = aCorner;
   vec3 c = modelMatrix[3].xyz;
-  vec3 toCam = cameraPosition - c;
-  vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
-  vec3 wp = c + right * (aCorner.x * uWidth * uUnit) + vec3(0.0, aCorner.y * uHeight * uUnit, 0.0);
+  vec3 up = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
+  vec3 right = normalize(cross(up, cameraPosition - c));
+  vec3 wp = c + right * (aCorner.x * uWidth * uUnit) + up * (aCorner.y * uHeight * uUnit);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }
 `;
@@ -599,33 +601,41 @@ void main() {
 }
 `;
 
-/** Each strike gets its own shape, so this mesh owns its geometry. */
-export function boltMesh(T, L, time, unit, free = null) {
+/**
+ * Each strike gets its own shape, so this mesh owns its geometry. The ribbon is laid out along the camera's
+ * up direction (like the pillar and the words), so the bolt comes down the screen to the die from any angle.
+ */
+export function boltMesh(T, L, time, unit, free = null, cam = null) {
   const H = (L.height ?? 7) * unit, w = (L.width ?? 0.3) * unit * 0.5;
+  const V3 = T.Vector3;
+  const e = cam?.matrixWorld?.elements;
+  const up = e ? new V3(e[4], e[5], e[6]).normalize() : new V3(0, 1, 0);
+  const right = e ? new V3(e[0], e[1], e[2]).normalize() : new V3(1, 0, 0);
+  const depth = new V3().crossVectors(right, up);
   const segs = 14;
   const pts = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;                              // 0 at the top, 1 at the die
     const j = ((1 - t) * 0.9 + 0.08) * unit;         // wide swings up high, tight near the die
-    pts.push([(Math.random() - 0.5) * j, H * (1 - t), (Math.random() - 0.5) * j]);
+    const a = (Math.random() - 0.5) * j, b = (Math.random() - 0.5) * j * 0.5;
+    pts.push([right.x * a + depth.x * b + up.x * H * (1 - t), right.y * a + depth.y * b + up.y * H * (1 - t), right.z * a + depth.z * b + up.z * H * (1 - t)]);
   }
   const pos = [], uv = [], idx = [];
-  const ribbon = (a, b, axis) => {
+  const ribbon = (a, b) => {
     const base = pos.length / 3;
     for (const [p, v] of [[a, 0], [b, 1]]) {
       for (const s of [-1, 1]) {
-        pos.push(p[0] + (axis === 0 ? s * w : 0), p[1], p[2] + (axis === 2 ? s * w : 0));
+        pos.push(p[0] + right.x * s * w, p[1] + right.y * s * w, p[2] + right.z * s * w);
         uv.push(s, v);
       }
     }
     idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   };
-  for (let i = 0; i < segs; i++) { ribbon(pts[i], pts[i + 1], 0); ribbon(pts[i], pts[i + 1], 2); }
+  for (let i = 0; i < segs; i++) ribbon(pts[i], pts[i + 1]);
   for (let k = 0; k < 2; k++) {                      // a couple of forks
     const a = pts[3 + Math.floor(Math.random() * 6)];
-    const b = [a[0] + (Math.random() - 0.5) * 1.6 * unit, a[1] - H * 0.22, a[2] + (Math.random() - 0.5) * 1.6 * unit];
-    ribbon(a, b, 0);
-    ribbon(a, b, 2);
+    const sx = (Math.random() - 0.5) * 1.6 * unit, sd = (Math.random() - 0.5) * 0.8 * unit, sy = H * 0.22;
+    ribbon(a, [a[0] + right.x * sx + depth.x * sd - up.x * sy, a[1] + right.y * sx + depth.y * sd - up.y * sy, a[2] + right.z * sx + depth.z * sd - up.z * sy]);
   }
   const g = new T.Geometry();
   g.setAttribute("position", new T.Attribute(new Float32Array(pos), 3));
@@ -650,9 +660,9 @@ varying vec2 vUv;
 void main() {
   vUv = uv;
   vec3 c = modelMatrix[3].xyz;
-  vec3 toCam = cameraPosition - c;
-  vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
-  vec3 wp = c + right * (position.x * uSize.x * uUnit) + vec3(0.0, position.y * uSize.y * uUnit, 0.0);
+  vec3 up = normalize(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]));
+  vec3 right = normalize(cross(up, cameraPosition - c));
+  vec3 wp = c + right * (position.x * uSize.x * uUnit) + up * (position.y * uSize.y * uUnit);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }
 `;

@@ -11,7 +11,7 @@ const P = (o) => ({ type: "p", count: 60, ...o });
 const G = (ground, colors, o = {}) => ({ type: "g", ground, colors, radius: 2.6, life: 2.2, ...o });
 const B = (o) => ({ type: "beam", width: 0.9, height: 6, life: 1.6, colors: ["#ffffff"], ...o });          // light pillar
 const BOLT = (o) => ({ type: "bolt", height: 7, width: 0.3, life: 0.9, colors: ["#ffffff", "#80c8ff"], ...o });   // lightning from above
-const TXT = (o) => ({ type: "text", text: "CRITICAL!", size: [2.3, 0.575], life: 1.8, colors: ["#ffd23a"], ...o });  // floating words
+const TXT = (o) => ({ type: "text", text: "CRITICAL!", size: [3.6, 0.9], life: 1.8, colors: ["#ffd23a"], ...o });  // floating words
 
 const GOLD = ["#fff4c0", "#ffb020"];
 const RED = ["#ff3010", "#ff8a30"];
@@ -329,6 +329,10 @@ export function makeEffectClasses(DiceSFX) {
         const atlas = ensureAtlas(T);
         const unit = this.box?.dicefactory?.baseScale || 1;
         const root = this.dicemesh.parent ?? this.dicemesh;
+        // The camera decides which way is "up" for pillars, bolts and words, so they show from any angle.
+        const cam = this.box?.diceScene?.camera ?? this.box?.camera ?? null;
+        const ce = cam?.matrixWorld?.elements;
+        const up = ce ? new T.Vector3(ce[4], ce[5], ce[6]).normalize() : new T.Vector3(0, 1, 0);
         this.layers = [];
         for (const [i, L] of recipe.layers.entries()) {
           const time = { value: -(L.start ?? 0) };
@@ -341,16 +345,17 @@ export function makeEffectClasses(DiceSFX) {
             mesh = beamMesh(T, L, time, unit, (c.geometry ??= beamQuad(T)), c.free);
             mesh.position.copy(root.position);
           } else if (L.type === "bolt") {
-            mesh = boltMesh(T, L, time, unit, c.free);
+            mesh = boltMesh(T, L, time, unit, c.free, cam);
             mesh.position.copy(root.position);
             own = true;                                         // its shape is made for this strike alone
           } else if (L.type === "text") {
             const made = textMesh(T, L, time, unit, (c.geometry ??= textQuad(T)), c.free);
             mesh = made.mesh;
-            const life = L.life ?? 1.8, rise = L.rise ?? 0.55;
+            const life = L.life ?? 1.8, rise = L.rise ?? 0.4;
             tick = (t) => {
               const k = Math.min(Math.max(t / life, 0), 1);
-              mesh.position.set(root.position.x, root.position.y + (0.85 + rise * (1 - (1 - k) ** 3)) * unit, root.position.z);
+              // float up the screen from just above the die, never across it
+              mesh.position.copy(root.position).addScaledVector(up, (1.35 + rise * (1 - (1 - k) ** 3)) * unit);
               made.uniforms.uAlpha.value = Math.min(k * 8, 1) * (1 - Math.max(0, (k - 0.6) / 0.4));
             };
             tick(0);
