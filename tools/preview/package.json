@@ -1,0 +1,12 @@
+{
+  "name": "adf-preview",
+  "private": true,
+  "type": "module",
+  "description": "Local preview bench for Arcane Dice Forge (development only, not shipped in module.zip)",
+  "scripts": {
+    "start": "node serve.mjs"
+  },
+  "dependencies": {
+    "three": "^0.184.0"
+  }
+}

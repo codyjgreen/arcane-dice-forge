@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Arcane Dice Forge - preview bench</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="bench.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./node_modules/three/build/three.module.js",
+      "three/addons/": "./node_modules/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <aside id="panel">
+    <h1>Preview bench</h1>
+    <p class="hint">Renders the module's real liquid-core shader, effects and trails without Foundry.</p>
+
+    <label>Dice set
+      <select id="set"></select>
+    </label>
+    <label>Effect
+      <select id="effect"></select>
+    </label>
+    <label>Trail
+      <select id="trail"></select>
+    </label>
+    <label>Result
+      <select id="crit">
+        <option value="0">Normal</option>
+        <option value="1">Nat 20</option>
+        <option value="-1">Nat 1</option>
+      </select>
+    </label>
+    <label>Die size
+      <select id="scale">
+        <option value="1">Normal (1x)</option>
+        <option value="1.6">Oversized (1.6x)</option>
+        <option value="3">Giant (3x)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="bloom" checked> Bloom</label>
+
+    <div class="row">
+      <button type="button" id="throw">Throw</button>
+      <button type="button" id="freeze">Freeze</button>
+    </div>
+    <label>Time (s) <output id="timeOut">0.00</output>
+      <input type="range" id="time" min="0" max="4" step="0.01" value="0">
+    </label>
+
+    <p id="status" class="hint" aria-live="polite"></p>
+  </aside>
+
+  <script type="module" src="bench.js"></script>
+</body>
+</html>
