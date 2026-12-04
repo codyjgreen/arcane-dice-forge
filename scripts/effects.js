@@ -3,11 +3,15 @@
  * for fx-engine.js. They are registered as Dice So Nice special effects AND offered in our own per-player
  * picker, so any effect can go with any dice.
  */
-import { threeFrom, ensureAtlas, particleUniforms, particleGeometry, particleMesh, groundQuad, groundMesh, releaseMaterial, layersDuration } from "./fx-engine.js";
+import { threeFrom, ensureAtlas, particleUniforms, particleGeometry, particleMesh, groundQuad, groundMesh, beamQuad, beamMesh, boltMesh, textQuad, textMesh, releaseMaterial, layersDuration } from "./fx-engine.js";
+import { LIVE } from "./liquid-core.js";
 
 // layer helpers
 const P = (o) => ({ type: "p", count: 60, ...o });
 const G = (ground, colors, o = {}) => ({ type: "g", ground, colors, radius: 2.6, life: 2.2, ...o });
+const B = (o) => ({ type: "beam", width: 0.9, height: 6, life: 1.6, colors: ["#ffffff"], ...o });          // light pillar
+const BOLT = (o) => ({ type: "bolt", height: 7, width: 0.3, life: 0.9, colors: ["#ffffff", "#80c8ff"], ...o });   // lightning from above
+const TXT = (o) => ({ type: "text", text: "CRITICAL!", size: [2.3, 0.575], life: 1.8, colors: ["#ffd23a"], ...o });  // floating words
 
 const GOLD = ["#fff4c0", "#ffb020"];
 const RED = ["#ff3010", "#ff8a30"];
@@ -217,12 +221,99 @@ export const EFFECTS = {
     P({ count: 50, motion: "spiral", speed: [1, 2], spin: -4, radius: 1.3, size: [0.2, 0.05], colors: ["#d070ff", "#3a0a5a"], shape: "spark", life: 1.8, delay: 0.5 })] },
   ADFSwordBreak: { name: "Broken Blade", tags: "fail", layers: [
     P({ count: 4, motion: "fountain", speed: [2, 3], gravity: 5, rot: 4, size: [0.7, 0.6], colors: ["#d0d8e0", "#707880"], icon: "sword-break", life: 1.8 }),
-    P({ count: 60, motion: "burst", speed: [3, 6], gravity: 6, size: [0.12, 0.03], colors: ["#ffffff", "#ffb040"], shape: "spark", life: 1 })] }
+    P({ count: 60, motion: "burst", speed: [3, 6], gravity: 6, size: [0.12, 0.03], colors: ["#ffffff", "#ffb040"], shape: "spark", life: 1 })] },
+
+  // ------------------------------------------------------------ pillars, bolts, words
+  ADFLightPillar: { name: "Light Pillar", tags: "holy", layers: [
+    B({ colors: ["#fff8d0", "#ffd36b"], width: 1.0, height: 6.5, life: 1.8 }),
+    G("flash", GOLD, { radius: 3, life: 1.2 }),
+    P({ count: 60, motion: "float", speed: [0.8, 2.2], radius: 1.3, size: [0.14, 0], colors: ["#ffffff", "#ffe8a0"], shape: "star", life: 2, delay: 0.6 })] },
+  ADFSoulBeam: { name: "Soul Beam", tags: "arcane", layers: [
+    B({ colors: ["#f0d0ff", "#8a3aff"], width: 0.8, height: 7, life: 1.6 }),
+    G("sigil", ["#c58bff", "#7a3aff"], { life: 2.2, radius: 2.2 }),
+    P({ count: 50, motion: "spiral", speed: [1.2, 2.6], spin: 5, radius: 1.0, size: [0.14, 0.02], colors: ["#e0b0ff", "#7a3aff"], life: 1.6, delay: 0.4 })] },
+  ADFHealingLight: { name: "Healing Light", tags: "holy", layers: [
+    B({ colors: ["#eaffd0", "#5aff8a"], width: 1.2, height: 5.5, life: 2 }),
+    G("flash", ["#d8ffb0", "#3aff7a"], { radius: 2.4, life: 1.8 }),
+    // small soft stars drifting up: the icon sprite at this size tiled into a flat wash, so these are drawn, not sampled
+    P({ count: 46, motion: "float", speed: [0.6, 1.6], radius: 1.3, size: [0.2, 0], colors: ["#ffffff", "#8affb0"], shape: "star", life: 2.2, delay: 0.6, flicker: 0.35 })] },
+  ADFSkyBolt: { name: "Thunderbolt", tags: "storm", shake: true, layers: [
+    BOLT({ colors: ["#ffffff", "#5ab0ff"], height: 7, width: 0.32 }),
+    G("flash", ["#e0f4ff", "#3a7bff"], { radius: 3.4, life: 0.9 }),
+    P({ count: 90, motion: "burst", speed: [3, 8], gravity: 4, size: [0.16, 0.03], colors: ["#ffffff", "#80c8ff"], shape: "spark", life: 1, flicker: 0.4 })] },
+  ADFBlastWave: { name: "Blast Wave", tags: "win", shake: true, layers: [
+    G("shockwave", ["#ffffff", "#ffd36b"], { radius: 4.2, life: 1.1 }),
+    P({ count: 100, motion: "ring", speed: [5, 9], drag: 2.2, size: [0.22, 0.05], colors: ["#fff4c0", "#ffb020"], life: 1.1 }),
+    P({ count: 30, motion: "ring", speed: [2, 4], drag: 1.5, size: [0.6, 1.4], colors: ["#6a5a4a", "#2a221a"], shape: "smoke", life: 1.8, delay: 0.15 })] },
+  ADFCritical: { name: "Critical!", tags: "win", layers: [
+    TXT({ text: "CRITICAL!", colors: ["#ffd23a"] }),
+    G("flash", GOLD, { radius: 3, life: 1.1 }),
+    P({ count: 90, motion: "burst", speed: [2.5, 7], gravity: 3.5, size: [0.3, 0.05], colors: GOLD, life: 1.4 }),
+    P({ count: 70, motion: "confetti", speed: [3, 5.5], drag: 2.2, gravity: 2.2, flutter: 0.35, rot: 6, size: [0.18, 0.14], rainbow: true, shape: "icon", icon: "drop", life: 2.2, delay: 0.2 })] },
+  ADFFumble: { name: "Fumble!", tags: "fail", layers: [
+    TXT({ text: "FUMBLE!", colors: ["#e03020"] }),
+    G("cracks", ["#ff5a4a", "#7a1010"], { radius: 2.6, life: 2 }),
+    P({ count: 40, motion: "burst", speed: [0.8, 2], drag: 1, drift: [0, 0.6, 0], size: [0.5, 1.3], colors: ["#4a3a3a", "#1a1212"], shape: "smoke", life: 2.2, delay: 0.2 })] }
 };
+
+/** The sound that goes with each effect. Picking an effect in the Forge window picks this too. */
+const SUGGESTED = {
+  ADFStarburst: "chime", ADFArcaneSigil: "shimmer", ADFFireworks: "boom", ADFConfetti: "pop", ADFCoinShower: "coins",
+  ADFHeartBurst: "sparkle", ADFLoveRain: "sparkle", ADFDivineLight: "angelic", ADFHalo: "angelic", ADFPhoenix: "whoosh",
+  ADFDragonFire: "whoosh", ADFExplosion: "boom", ADFMeteor: "boom", ADFLightning: "thunder", ADFThunderclap: "thunder",
+  ADFSupernova: "boom", ADFGalaxySwirl: "shimmer", ADFStarShower: "sparkle", ADFRainbow: "chime", ADFMagicMissile: "shimmer",
+  ADFFairyDust: "sparkle", ADFButterflies: "sparkle", ADFBloom: "chime", ADFPetals: "sparkle", ADFSnowBurst: "chime",
+  ADFIceShatter: "glass", ADFCrystalBurst: "glass", ADFMusic: "levelup", ADFBubbles: "pop", ADFClover: "coins",
+  ADFTrophy: "fanfare", ADFCoronation: "fanfare", ADFLevelUp: "levelup", ADFLaser: "levelup", ADFElectric: "thunder",
+  ADFWindGust: "whoosh", ADFAutumn: "whoosh", ADFDisco: "levelup", ADFPizza: "pop", ADFSweets: "pop", ADFPawPrints: "pop",
+  ADFDoves: "angelic", ADFGems: "coins", ADFShockwave: "whoosh", ADFBlastWave: "boom", ADFRipple: "pop", ADFPortal: "shimmer", ADFRuneCircle: "shimmer",
+  ADFSpellbook: "shimmer", ADFDoomSmoke: "doom", ADFCursedCracks: "gong", ADFSkullBurst: "doom", ADFGhosts: "ghost",
+  ADFBatSwarm: "ghost", ADFBloodSplatter: "doom", ADFToxicCloud: "ghost", ADFHellfire: "doom", ADFVoid: "gong",
+  ADFShatter: "glass", ADFStormCloud: "thunder", ADFSadRain: "trombone", ADFBrokenHeart: "trombone", ADFTombstone: "gong",
+  ADFSpiders: "ghost", ADFBlackHole: "gong", ADFNecrotic: "doom", ADFPoison: "pop", ADFCurse: "gong", ADFSwordBreak: "glass",
+  ADFLightPillar: "angelic", ADFSoulBeam: "shimmer", ADFHealingLight: "chime", ADFSkyBolt: "thunder", ADFCritical: "fanfare",
+  ADFFumble: "trombone"
+};
+for (const [id, snd] of Object.entries(SUGGESTED)) if (EFFECTS[id]) EFFECTS[id].snd = snd;
 
 export const EFFECT_CHOICES = Object.fromEntries(
   [["none", "None"], ...Object.entries(EFFECTS).map(([id, e]) => [id, e.name])]
 );
+
+/** The colour a die glows in while an effect plays: the brightest thing in the recipe. */
+function glowColor(recipe) {
+  const L = recipe.layers.find((l) => l.type === "p" && l.additive !== false && l.shape !== "smoke")
+    ?? recipe.layers.find((l) => l.type === "g" || l.type === "beam");
+  return (L?.colors ?? ["#ffffff"])[0];
+}
+
+/**
+ * Give this die its own copy of its material so it can glow in the effect's colour without tinting every
+ * other die that shares the material. Returns what is needed to animate and undo it, or null.
+ */
+function startDieGlow(dicemesh, color) {
+  if (dicemesh?.userData?.adfCritMaterial) return null;        // a nat 20 / nat 1 die already reacts on its own
+  const orig = dicemesh?.material;
+  if (!orig || Array.isArray(orig) || !orig.emissive) return null;
+  let mat;
+  try { mat = orig.clone(); } catch { return null; }
+  mat.onBeforeCompile = orig.onBeforeCompile;
+  if (orig.mixer) mat.mixer = orig.mixer;
+  mat.customProgramCacheKey = orig.customProgramCacheKey;
+  mat.userData = { ...orig.userData };                         // keep the textures in there by reference
+  dicemesh.material = mat;
+  return { mat, base: mat.emissive.clone(), intensity: mat.emissiveIntensity ?? 1, color: new orig.emissive.constructor(color) };
+}
+
+/** A short jolt of the whole dice overlay, for the effects that hit hard. */
+function shakeScreen() {
+  if (LIVE.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const el = document.getElementById("dice-box-canvas");
+  if (!el) return;
+  el.classList.remove("adf-shake");
+  void el.offsetWidth;                                         // restart the animation
+  el.classList.add("adf-shake");
+}
 
 /** Build Dice So Nice special-effect classes for every recipe. */
 export function makeEffectClasses(DiceSFX) {
@@ -242,20 +333,39 @@ export function makeEffectClasses(DiceSFX) {
         for (const [i, L] of recipe.layers.entries()) {
           const time = { value: -(L.start ?? 0) };
           const c = cache[i];
-          let mesh;
+          let mesh, tick = null, own = false;
           if (L.type === "g") {
             mesh = groundMesh(T, L, time, unit, "g", (c.geometry ??= groundQuad(T)), c.free);
             mesh.position.set(root.position.x, 0.003 * unit, root.position.z);
+          } else if (L.type === "beam") {
+            mesh = beamMesh(T, L, time, unit, (c.geometry ??= beamQuad(T)), c.free);
+            mesh.position.copy(root.position);
+          } else if (L.type === "bolt") {
+            mesh = boltMesh(T, L, time, unit, c.free);
+            mesh.position.copy(root.position);
+            own = true;                                         // its shape is made for this strike alone
+          } else if (L.type === "text") {
+            const made = textMesh(T, L, time, unit, (c.geometry ??= textQuad(T)), c.free);
+            mesh = made.mesh;
+            const life = L.life ?? 1.8, rise = L.rise ?? 0.55;
+            tick = (t) => {
+              const k = Math.min(Math.max(t / life, 0), 1);
+              mesh.position.set(root.position.x, root.position.y + (0.85 + rise * (1 - (1 - k) ** 3)) * unit, root.position.z);
+              made.uniforms.uAlpha.value = Math.min(k * 8, 1) * (1 - Math.max(0, (k - 0.6) / 0.4));
+            };
+            tick(0);
           } else {
             mesh = particleMesh(T, (c.geometry ??= particleGeometry(T, L.count, false).geometry), particleUniforms(L, time, unit, atlas), "p", c.free);
             mesh.position.copy(root.position);
           }
-          if (L.type === "g" ? L.additive !== false : (L.additive !== false && L.shape !== "smoke")) {
-            mesh.layers.mask |= (this.dicemesh.layers?.mask ?? 1);
-          }
+          // additive layers join the die's bloom pass
+          const blooms = L.type === "g" ? L.additive !== false : L.type === "p" ? (L.additive !== false && L.shape !== "smoke") : L.type !== "text";
+          if (blooms) mesh.layers.mask |= (this.dicemesh.layers?.mask ?? 1);
           this.box.scene.add(mesh);
-          this.layers.push({ mesh, time, start: L.start ?? 0, free: c.free });
+          this.layers.push({ mesh, time, start: L.start ?? 0, free: c.free, own, tick });
         }
+        this.glow = startDieGlow(this.dicemesh, glowColor(recipe));
+        if (recipe.shake) shakeScreen();
         // options.delay (seconds) staggers effects that would otherwise all start on the same frame
         this.start = performance.now() + Math.max(0, Number(this.options?.delay) || 0) * 1000;
         return true;
@@ -264,16 +374,34 @@ export function makeEffectClasses(DiceSFX) {
       render() {
         if (!this.layers) return;
         const t = (performance.now() - this.start) / 1000;
-        for (const l of this.layers) l.time.value = t - l.start;
+        for (const l of this.layers) {
+          l.time.value = t - l.start;
+          l.tick?.(t - l.start);
+        }
+        if (this.glow) {
+          // the die lights up in the effect's colour, holds, and settles back
+          const up = Math.min(Math.max(t / 0.12, 0), 1), down = 1 - Math.min(Math.max((t - dur * 0.35) / (dur * 0.45), 0), 1);
+          const w = up * down;
+          this.glow.mat.emissive.copy(this.glow.base).lerp(this.glow.color, w);
+          this.glow.mat.emissiveIntensity = this.glow.intensity * (1 + 1.6 * w);
+        }
         if (t > dur) this.destroy();
       }
 
       destroy() {
-        for (const { mesh, free } of this.layers ?? []) {
+        for (const { mesh, free, own } of this.layers ?? []) {
           this.box.scene.remove(mesh);
+          if (own) mesh.geometry.dispose();
           releaseMaterial(free, mesh.material);
         }
         this.layers = [];
+        if (this.glow) {
+          this.glow.mat.emissive.copy(this.glow.base);
+          this.glow.mat.emissiveIntensity = this.glow.intensity;
+          // the copy was only ours while the die still wears it (a second effect on the same die may have taken over)
+          if (this.dicemesh?.material === this.glow.mat) this.glow.mat.dispose();
+          this.glow = null;
+        }
         this.destroyed = true;
       }
     };

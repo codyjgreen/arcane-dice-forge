@@ -17,7 +17,7 @@ import { SPRITES } from "./liquid-core.js";
 
 export const MOTION = { burst: 0, fountain: 1, ring: 2, rain: 3, implode: 4, spiral: 5, orbit: 6, float: 7, confetti: 8, trail: 9 };
 export const SHAPE = { dot: 0, star: 1, ring: 2, icon: 3, smoke: 4, spark: 5 };
-export const GROUND = { flash: 0, sigil: 1, cracks: 2, pentagram: 3, rays: 4, ripples: 5, frost: 6, bloom: 7, portal: 8, bolt: 9, hex: 10, runes: 11 };
+export const GROUND = { flash: 0, sigil: 1, cracks: 2, pentagram: 3, rays: 4, ripples: 5, frost: 6, bloom: 7, portal: 8, bolt: 9, hex: 10, runes: 11, shockwave: 12 };
 const GRID = 12;
 
 export const PARTICLE_VS = /* glsl */`
@@ -220,7 +220,7 @@ void main() {
     float rr = T / uLife * 1.6;
     v = exp(-((r - rr) * 9.0) * ((r - rr) * 9.0)) * (1.0 - clamp(T / uLife, 0.0, 1.0)) + exp(-r * r * 10.0) * max(0.0, 1.0 - T * 2.5);
     fade = 1.0;
-  } else if (uMode < 1.5 || (uMode > 10.5)) {        // sigil / rune ring
+  } else if (uMode < 1.5 || (uMode > 10.5 && uMode < 11.5)) {        // sigil / rune ring
     float rot = T * 0.8;
     float ring = smoothstep(0.014, 0.0, abs(r - 0.92)) + smoothstep(0.009, 0.0, abs(r - 0.8)) + smoothstep(0.009, 0.0, abs(r - 0.5));
     float sg = (a + rot) / 6.2831853;
@@ -304,7 +304,7 @@ void main() {
     }
     v *= step(0.4, hh(floor(T * 12.0)));
     v += exp(-r * r * 9.0) * 0.6;
-  } else {                                           // hex grid pulse
+  } else if (uMode < 11.5) {                          // hex grid pulse
     vec2 p = vC * 7.0;
     vec2 q = vec2(p.x * 1.1547, p.y + p.x * 0.57735);
     vec2 pi = floor(q);
@@ -312,6 +312,13 @@ void main() {
     float e = min(min(pf.x, pf.y), min(1.0 - pf.x, 1.0 - pf.y));
     float wave = exp(-((r - T * 0.9) * 5.0) * ((r - T * 0.9) * 5.0));
     v = smoothstep(0.06, 0.0, e) * (0.25 + wave * 1.5) * (1.0 - r);
+  } else {                                           // shockwave: a thick ring racing outward, a fainter one behind
+    float rr = T / uLife * 1.25;
+    float w = 0.05 + 0.05 * rr;
+    v = exp(-((r - rr) * (r - rr)) / (w * w)) * (1.0 - smoothstep(0.6, 1.0, T / uLife));
+    v += exp(-((r - rr * 0.6) * (r - rr * 0.6)) / (w * w * 0.5)) * 0.35 * (1.0 - smoothstep(0.5, 0.9, T / uLife));
+    v += exp(-r * r * 16.0) * max(0.0, 1.0 - T * 4.0) * 0.6;
+    mixT = r;
   }
   vec3 col = mix(uColA, uColB, clamp(mixT, 0.0, 1.0));
   float al = clamp(v * fade, 0.0, 1.0);
@@ -504,5 +511,208 @@ export function groundMesh(T, L, time, unit, key, geometry, free = null) {
 
 /** Duration of a layer list (seconds). */
 export function layersDuration(layers) {
-  return Math.max(...layers.map((L) => (L.life ?? (L.ground ? 2 : 1.2)) + (L.ground ? 0 : (L.delay ?? 0.15)) + (L.start ?? 0))) + 0.1;
+  return Math.max(...layers.map((L) => (L.life ?? (L.ground ? 2 : 1.2)) + (L.type === "p" ? (L.delay ?? 0.15) : 0) + (L.start ?? 0))) + 0.1;
+}
+
+/* ------------------------------------------------------------------ light pillar (beam) */
+// A vertical shaft of light that turns about its own axis to face the camera.
+export const BEAM_VS = /* glsl */`
+attribute vec2 aCorner;
+uniform float uUnit;
+uniform float uWidth;
+uniform float uHeight;
+varying vec2 vC;
+void main() {
+  vC = aCorner;
+  vec3 c = modelMatrix[3].xyz;
+  vec3 toCam = cameraPosition - c;
+  vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
+  vec3 wp = c + right * (aCorner.x * uWidth * uUnit) + vec3(0.0, aCorner.y * uHeight * uUnit, 0.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}
+`;
+
+export const BEAM_FS = /* glsl */`
+uniform float uTime;
+uniform float uLife;
+uniform vec3 uColA;
+uniform vec3 uColB;
+varying vec2 vC;
+void main() {
+  float x = max(1.0 - abs(vC.x), 0.0);
+  float core = pow(x, 3.0);
+  float halo = pow(x, 1.2) * 0.35;
+  float grow = smoothstep(0.0, 0.12, uTime);                              // shoots up from the die
+  float fade = smoothstep(0.0, 0.08, uTime) * (1.0 - smoothstep(uLife * 0.55, uLife, uTime));
+  float flick = 0.85 + 0.15 * sin(uTime * 40.0 + vC.y * 9.0);
+  float a = (core + halo) * pow(1.0 - vC.y, 1.4) * step(vC.y, grow) * fade * flick;
+  gl_FragColor = vec4(mix(uColB, uColA, core) * a, a);
+}
+`;
+
+export function beamQuad(T) {
+  const g = new T.Geometry();
+  g.setAttribute("position", new T.Attribute(new Float32Array(12), 3));
+  g.setAttribute("aCorner", new T.Attribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
+
+export function beamMesh(T, L, time, unit, geometry, free = null) {
+  const c = L.colors ?? ["#ffffff"];
+  const uniforms = {
+    uTime: time, uLife: { value: L.life ?? 1.6 }, uUnit: { value: unit },
+    uWidth: { value: L.width ?? 0.9 }, uHeight: { value: L.height ?? 6 },
+    uColA: { value: hexLinear(c[0]) }, uColB: { value: hexLinear(c[1] ?? c[0]) }
+  };
+  const mesh = new T.Mesh(geometry, takeMaterial(T, "beam", BEAM_VS, BEAM_FS, uniforms, true, free));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 9;
+  return mesh;
+}
+
+/* ------------------------------------------------------------------ lightning bolt from above */
+// A jagged ribbon (two crossed ribbons, so it has body from any side) that strikes, flickers and is gone.
+export const BOLT_VS = /* glsl */`
+attribute vec2 aUv;
+varying vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+export const BOLT_FS = /* glsl */`
+uniform float uTime;
+uniform float uLife;
+uniform vec3 uColA;
+uniform vec3 uColB;
+varying vec2 vUv;
+void main() {
+  float x = max(1.0 - abs(vUv.x), 0.0);
+  float core = pow(x, 4.0);
+  float halo = pow(x, 1.5) * 0.4;
+  float strike = step(uTime, 0.09) + step(0.16, uTime) * step(uTime, 0.26) * 0.8 + step(0.34, uTime) * step(uTime, 0.42) * 0.5;
+  float after = exp(-uTime * 5.0) * 0.25;
+  float a = (core + halo) * (strike + after) * (1.0 - smoothstep(uLife * 0.8, uLife, uTime));
+  gl_FragColor = vec4(mix(uColB, uColA, core) * a, a);
+}
+`;
+
+/** Each strike gets its own shape, so this mesh owns its geometry. */
+export function boltMesh(T, L, time, unit, free = null) {
+  const H = (L.height ?? 7) * unit, w = (L.width ?? 0.3) * unit * 0.5;
+  const segs = 14;
+  const pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;                              // 0 at the top, 1 at the die
+    const j = ((1 - t) * 0.9 + 0.08) * unit;         // wide swings up high, tight near the die
+    pts.push([(Math.random() - 0.5) * j, H * (1 - t), (Math.random() - 0.5) * j]);
+  }
+  const pos = [], uv = [], idx = [];
+  const ribbon = (a, b, axis) => {
+    const base = pos.length / 3;
+    for (const [p, v] of [[a, 0], [b, 1]]) {
+      for (const s of [-1, 1]) {
+        pos.push(p[0] + (axis === 0 ? s * w : 0), p[1], p[2] + (axis === 2 ? s * w : 0));
+        uv.push(s, v);
+      }
+    }
+    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+  };
+  for (let i = 0; i < segs; i++) { ribbon(pts[i], pts[i + 1], 0); ribbon(pts[i], pts[i + 1], 2); }
+  for (let k = 0; k < 2; k++) {                      // a couple of forks
+    const a = pts[3 + Math.floor(Math.random() * 6)];
+    const b = [a[0] + (Math.random() - 0.5) * 1.6 * unit, a[1] - H * 0.22, a[2] + (Math.random() - 0.5) * 1.6 * unit];
+    ribbon(a, b, 0);
+    ribbon(a, b, 2);
+  }
+  const g = new T.Geometry();
+  g.setAttribute("position", new T.Attribute(new Float32Array(pos), 3));
+  g.setAttribute("aUv", new T.Attribute(new Float32Array(uv), 2));
+  g.setIndex(idx);
+  const c = L.colors ?? ["#ffffff", "#80c8ff"];
+  const uniforms = {
+    uTime: time, uLife: { value: L.life ?? 0.9 },
+    uColA: { value: hexLinear(c[0]) }, uColB: { value: hexLinear(c[1] ?? c[0]) }
+  };
+  const mesh = new T.Mesh(g, takeMaterial(T, "bolt", BOLT_VS, BOLT_FS, uniforms, true, free));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 11;
+  return mesh;
+}
+
+/* ------------------------------------------------------------------ floating text */
+export const TEXT_VS = /* glsl */`
+uniform float uUnit;
+uniform vec2 uSize;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec3 c = modelMatrix[3].xyz;
+  vec3 toCam = cameraPosition - c;
+  vec3 right = normalize(vec3(toCam.z, 0.0, -toCam.x));
+  vec3 wp = c + right * (position.x * uSize.x * uUnit) + vec3(0.0, position.y * uSize.y * uUnit, 0.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}
+`;
+
+export const TEXT_FS = /* glsl */`
+uniform sampler2D uMap;
+uniform float uAlpha;
+varying vec2 vUv;
+void main() {
+  vec4 t = texture2D(uMap, vUv);
+  float a = t.a * uAlpha;
+  gl_FragColor = vec4(t.rgb * a, a);
+}
+`;
+
+const textTextures = new Map();
+/** The words, drawn once into a texture: bright face, dark outline, so they read over anything. */
+function textTexture(T, text, color) {
+  const key = `${text}|${color}`;
+  let tex = textTextures.get(key);
+  if (tex) return tex;
+  const cv = document.createElement("canvas");
+  cv.width = 512;
+  cv.height = 128;
+  const g = cv.getContext("2d");
+  g.font = '900 88px Impact, "Arial Black", "Segoe UI Black", sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.lineJoin = "round";
+  g.lineWidth = 16;
+  g.strokeStyle = "rgba(24,10,0,0.92)";
+  g.strokeText(text, 256, 68);
+  const grad = g.createLinearGradient(0, 26, 0, 110);
+  grad.addColorStop(0, "#fffbe6");
+  grad.addColorStop(0.55, color);
+  grad.addColorStop(1, color);
+  g.fillStyle = grad;
+  g.fillText(text, 256, 68);
+  tex = new T.map.constructor(cv);
+  textTextures.set(key, tex);
+  return tex;
+}
+
+export function textQuad(T) {
+  const g = new T.Geometry();
+  g.setAttribute("position", new T.Attribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3));
+  g.setAttribute("uv", new T.Attribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
+
+/** Returns { mesh, uniforms }; the caller moves the mesh and sets uAlpha each frame. */
+export function textMesh(T, L, time, unit, geometry, free = null) {
+  const uniforms = {
+    uTime: time, uUnit: { value: unit }, uSize: { value: L.size ?? [2.6, 0.65] }, uAlpha: { value: 0 },
+    uMap: { value: T.map ? textTexture(T, L.text, (L.colors ?? ["#ffd23a"])[0]) : null }
+  };
+  // drawn over the scene, not added into it: the dark outline has to stay dark for the words to read
+  const mesh = new T.Mesh(geometry, takeMaterial(T, "text", TEXT_VS, TEXT_FS, uniforms, false, free));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 12;
+  return { mesh, uniforms };
 }

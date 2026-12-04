@@ -301,7 +301,7 @@ export class DiceForgeApp extends ApplicationV2 {
           Object.entries(TRAILS).map(([id, t]) =>
             this.#card({ name: t.name, sub: "trail", cell: cell(id), active: look.trail === id, buttons: prev({ kind: "trail", id }, `Preview ${t.name}`) + btn("use", "Use", { field: "trail", id }, "fa-solid fa-check", `Use ${t.name}`) })).join(""));
       case "effects":
-        return `<p class="adf-hint">Use an effect for a nat 20, a nat 1, or every other landing.</p>` + grid(Object.entries(EFFECTS).map(([id, e]) => {
+        return `<p class="adf-hint">Use an effect for a nat 20, a nat 1, or every other landing. Picking one also picks the sound that goes with it; change that in the Sounds tab.</p>` + grid(Object.entries(EFFECTS).map(([id, e]) => {
           const used = [look.fx20 === id && "nat 20", look.fx1 === id && "nat 1", look.fxLand === id && "landing"].filter(Boolean);
           return this.#card({ name: e.name, sub: used.join(" · ") || EFFECT_TAGS[e.tags] || e.tags, cell: cell(id), tags: e.tags, active: used.length > 0, buttons:
             prev({ kind: "effect", id }, `Preview ${e.name}`) + use("fx20", id, "20", `Use ${e.name} for a nat 20`) + use("fx1", id, "1", `Use ${e.name} for a nat 1`) + use("fxLand", id, "Land", `Use ${e.name} for every other landing`) });
@@ -344,7 +344,7 @@ export class DiceForgeApp extends ApplicationV2 {
     const sys = look.system && look.system !== "dsn" ? look.system : null;
     if (kind === "system") return previewLook({ system: id, results: [20] });
     if (kind === "trail") return previewLook({ system: sys, trail: id, results: [7, 13] });
-    if (kind === "effect") return previewLook({ system: sys, effect: id, results: [10] });
+    if (kind === "effect") return previewLook({ system: sys, effect: id, sound: EFFECTS[id]?.snd, results: [10] });
     if (kind === "sound") return foundry.audio.AudioHelper.play({ src: SOUNDS[id].file, volume: 0.8 }, false);
     if (kind === "combo") {
       const c = COMBOS[id];
@@ -352,7 +352,14 @@ export class DiceForgeApp extends ApplicationV2 {
     }
   }
 
-  static async #onUse(ev, target) { await this.setLook({ [target.dataset.field]: target.dataset.id }); }
+  static async #onUse(ev, target) {
+    const { field, id } = target.dataset;
+    const changes = { [field]: id };
+    // picking an effect also picks the sound that goes with it (change that in the Sounds tab)
+    const snd = field.startsWith("fx") && id !== "none" ? EFFECTS[id]?.snd : null;
+    if (snd) changes[field.replace("fx", "snd")] = snd;
+    await this.setLook(changes);
+  }
 
   static async #onCombo(ev, target) {
     const c = COMBOS[target.dataset.id];

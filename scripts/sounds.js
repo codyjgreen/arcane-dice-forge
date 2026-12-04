@@ -25,10 +25,10 @@ export const SOUNDS = {
 
 export const SOUND_CHOICES = Object.fromEntries([["none", "None"], ...Object.entries(SOUNDS).map(([id, s]) => [id, s.name])]);
 
-/** Dice So Nice special-effect entry that plays one of our sounds. */
-export function soundSfx(id) {
+/** Dice So Nice special-effect entry that plays one of our sounds. `vary` nudges the volume so repeats don't sound mechanical. */
+export function soundSfx(id, options = {}) {
   const s = SOUNDS[id];
-  return s ? { specialEffect: "ADFSound", options: { path: s.file } } : null;
+  return s ? { specialEffect: "ADFSound", options: { path: s.file, ...options } } : null;
 }
 
 /** Build the Dice So Nice special-effect class that actually plays our sounds (registered once in main.js). */
@@ -40,6 +40,7 @@ export function makeSoundClass(DiceSFX) {
       let gain = 1;
       try { gain = Number(game.settings.get(MODULE_ID, "fx-sound-volume")) / 100; } catch { /* default */ }
       if (!Number.isFinite(gain)) gain = 1;
+      if (this.options?.vary) gain *= 0.8 + Math.random() * 0.4;
       foundry.audio.AudioHelper.play({ src: path, volume: this.volume * gain }, false);
       return true;
     }

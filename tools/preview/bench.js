@@ -296,7 +296,10 @@ async function show({ set = current.set, effect = current.effect, trail = curren
     const t0 = hasTrail ? THROW_TIME : 0;
     activeEffect = new EFFECT_CLASSES[effect](box, die);
     await activeEffect.play();
-    for (const l of activeEffect.layers ?? []) l.time.value = t - t0 - l.start;
+    // let the effect render itself at this moment, so everything it animates (layers, the die's glow) is in the frame
+    activeEffect.start = performance.now() - (t - t0) * 1000;
+    activeEffect.render();
+    if (activeEffect.destroyed) activeEffect = null;
   }
   render();
   return chosen;

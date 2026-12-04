@@ -1,7 +1,7 @@
 # Arcane Dice Forge
 
 **A huge add-on for [Dice So Nice!](https://foundryvtt.com/packages/dice-so-nice) in Foundry VTT.**
-Animated liquid-core dice with things floating inside them, 68 burst effects, 46 dice trails, 17 original sounds,
+Animated liquid-core dice with things floating inside them, 75 burst effects, 46 dice trails, 17 original sounds,
 nat 20 / nat 1 reactions, swappable crit faces and 120 themes — browse and preview all of it from one window, and
 mix any of it with any dice.
 
@@ -10,7 +10,7 @@ mix any of it with any dice.
 | | |
 |---|---|
 | **153 animated dice sets** | 104 with something floating inside (blinking eyes, moons, planets, wolves, owls, roses, swords...), 32 swirling liquid cores, 10 glowing-face sets, 7 Flip the Bird looks |
-| **68 burst effects, 46 trails, 17 sounds** | Fireworks, Explosion, Supernova, Hellfire, Black Hole... Flame, Hearts, Bats, Ghosts, Gold Coins... chimes, fanfares, thunder, a sad trombone... |
+| **75 burst effects, 46 trails, 17 sounds** | Fireworks, Explosion, Supernova, Hellfire, Black Hole, Light Pillar, Thunderbolt, Critical!... Flame, Hearts, Bats, Ghosts, Gold Coins... chimes, fanfares, thunder, a sad trombone... |
 | **Dice Forge window** | Browse and preview every dice set, trail, effect and sound; ~30 one-click combos; `/forge` or Shift+Alt+F |
 | **Mix and match** | Any dice + any trail + any nat 20 / nat 1 / landing effect + sound, picked per player, per character, or forced table-wide by the GM |
 | **Nat 20 / nat 1** | The die itself reacts, a burst plays around it, themed crit faces, streak reactions, and (dnd5e) real crit ranges + death saves |
@@ -112,7 +112,7 @@ a hearts trail. Set them in **Game Settings → Configure Settings → Arcane Di
 Your choices are saved to your Foundry user, so **everyone at the table sees them on your rolls** while each player
 keeps their own. Previews of every effect and trail are in the [Gallery](#11-gallery).
 
-**Also as Dice So Nice special effects:** all 68 effects are registered in *Dice So Nice → Special Effects* as
+**Also as Dice So Nice special effects:** all 75 effects are registered in *Dice So Nice → Special Effects* as
 "Arcane Dice Forge: ...". Use that if you want different triggers (e.g. *max on a d8*, or a formula).
 
 ## 5. The Dice Forge window: combos, sounds and streaks
@@ -140,6 +140,13 @@ specifically for this module (license-free), respect secret-roll muting the same
 and have their own volume slider on top of Foundry's interface volume (*Configure Settings → Sound volume*).
 Toggle all of them off with *Configure Settings → Play Arcane Dice Forge sounds*.
 
+Every effect has a sound that goes with it: picking an effect in the Effects tab picks that sound too (change it
+in the Sounds tab). The heavier effects also jolt the dice overlay and light the die up in the effect's colour
+while it plays, and a nat 20 / nat 1 pulses the edge of the screen gold / red (*Configure Settings → Nat 20 /
+nat 1: screen glow*; never with reduced motion on). Landing sounds vary a little in volume so several dice
+landing together don't sound like one machine. (Pitch is left alone: Foundry plays sounds through a path that
+doesn't expose a safe way to change it.)
+
 **Favorites:** star a combo in the Combos tab to pin it to the top of the list, so your go-tos are always first.
 
 **Sharing a look:** every Forge window shows a short **look code** for whatever's currently set (your own look,
@@ -147,9 +154,10 @@ or a character's), with a **Copy code** button. Paste a code into the box next t
 apply someone else's look — to yourself, to a character, or on a different world entirely. The code only encodes
 your dice/trail/effect/sound choices, nothing personal.
 
-**Streak reactions:** turned on by default (*Configure Settings → Streak reactions*). Two natural 20s in a row
-adds a Supernova and a fanfare on top of whatever your nat 20 effect already is; three rolls of 5 or less in a
-row gets a little Sad Rain and a sad trombone, then resets.
+**Streak reactions:** turned on by default (*Configure Settings → Streak reactions*). Two rolls in a row with
+a natural 20 adds a Supernova and a fanfare on top of whatever your nat 20 effect already is; three rolls in a
+row where every d20 came up 5 or less gets a little Sad Rain and a sad trombone, then resets. Rolls are counted
+per roll, not per die, so a 2d20 with two 20s is one good roll.
 
 **Seasonal surprises:** also on by default. Around Halloween, the winter holidays, New Year's, Valentine's, St
 Patrick's and Friday the 13th, anyone who left their trail and nat 20/1 effects on the defaults gets a matching
@@ -239,6 +247,7 @@ pick the sound.
 | Sound volume | 100 | 0-200, on top of Foundry's interface volume; see section 5 |
 | Seasonal surprises | On | see section 5 |
 | Streak reactions | On | see section 5 |
+| Nat 20 / nat 1: screen glow | On | gold / red pulse at the screen edge; never with reduced motion |
 | Show other players' trails and effects | On | |
 | Trail density | 100 | 10-300 |
 | Performance | Auto | Auto halves trail density and coarsens the liquid cores a notch if your computer falls behind; see section 11 |
@@ -305,7 +314,7 @@ adf.importLook(code);                             // apply a code to yourself; p
 ## 11. Performance, accessibility and seasonal surprises
 
 Tested live on Foundry v14 (build 370) + Dice So Nice 6.4.5 in Chrome (RTX 3080 Ti): every one of the 149 dice
-systems rolled with nat 20s and nat 1s, and all 68 effects and 45 trails were played (46 since v7.4.0) in mixed combinations.
+systems rolled with nat 20s and nat 1s, and all 68 effects (75 since v7.5.0) and 45 trails were played (46 since v7.4.0) in mixed combinations.
 Typical frame time during a roll: **16.7 ms (60 fps)**, with 95% of frames at or under 17 ms, and no console errors.
 
 v7.3.0 was checked again on the same Foundry build and Dice So Nice version in Chrome (RTX 5090): liquid
@@ -369,7 +378,7 @@ All animations below are recorded from the module's own shaders.
 ![Liquid Cores](media/dice-liquid.gif)
 ![Flip the Bird](previews/flip-the-bird.gif)
 
-**Burst effects** (all 68)
+**Burst effects** (a selection of the 75)
 
 ![Effects 1](media/effects-1.gif)
 ![Effects 2](media/effects-2.gif)

@@ -17,7 +17,7 @@ import { EFFECT_CHOICES, EFFECTS } from "./effects.js";
 import { TRAIL_CHOICES, TRAILS, TrailSystem, TRAIL_TUNING } from "./trails.js";
 import { SOUND_CHOICES, soundSfx } from "./sounds.js";
 import { COMBOS, seasonalCombo } from "./combos.js";
-import { setQuality } from "./liquid-core.js";
+import { LIVE, setQuality } from "./liquid-core.js";
 import { baseQuality } from "./fx.js";
 
 export const MODULE_ID = "arcane-dice-forge";
@@ -43,6 +43,7 @@ const state = {
   seasonal: true,
   streaks: true,
   sounds: true,
+  screenGlow: true,
   performance: "auto"
 };
 let perfLastT = 0, perfSlowSince = 0, perfFastSince = 0, throttle = 0;
@@ -52,7 +53,8 @@ const LANDING_EFFECT_CAP = 6;
 const LANDING_SOUND_CAP = 3;
 const trails = new TrailSystem();
 const seen = new WeakSet();
-const history = new Map();          // userId -> last d20 results (most recent last)
+const rollGroups = new Map();       // userId -> the d20s of the roll they are throwing right now
+const streaks = new Map();          // userId -> { nat20, low }: how many rolls in a row
 
 /* ------------------------------------------------------------------ settings */
 export function currentPicks() {
@@ -116,7 +118,8 @@ export function registerPickerSettings() {
     scope: "client", config: true, type: Number, range: { min: 0, max: 200, step: 10 }, default: 100
   });
   bool("fx-seasonal", "Seasonal surprises", "Around Halloween, winter holidays, New Year, Valentine's, St Patrick's and Friday the 13th, players who kept the default trail/effects get a matching seasonal look.", true, "seasonal");
-  bool("fx-streaks", "Streak reactions", "Two natural 20s in a row get an extra celebration; three rolls of 5 or less in a row get a little sympathy.", true, "streaks");
+  bool("fx-streaks", "Streak reactions", "Two rolls in a row with a natural 20 get an extra celebration; three rolls in a row where every d20 is 5 or less get a little sympathy.", true, "streaks");
+  bool("fx-screen-glow", "Nat 20 / nat 1: screen glow", "A soft pulse of gold (nat 20) or red (nat 1) at the edge of the screen. Never plays when reduced motion is on.", true, "screenGlow");
   game.settings.register(MODULE_ID, "fx-performance", {
     name: "Performance",
     hint: "Auto: if your computer can't keep up with a roll's trails for a couple of seconds, trail density is quietly halved until things catch up. High: never throttle. Low: always run at half trail density.",
@@ -162,6 +165,7 @@ export function initPicker() {
   state.seasonal = get("fx-seasonal", true) !== false;
   state.streaks = get("fx-streaks", true) !== false;
   state.sounds = get("fx-sounds", true) !== false;
+  state.screenGlow = get("fx-screen-glow", true) !== false;
   state.performance = get("fx-performance", "auto");
   TRAIL_TUNING.density = Number(get("fx-trail-density", 100)) / 100 || 1;
   TRAIL_TUNING.autoScale = state.performance === "low" ? 0.5 : 1;
@@ -207,16 +211,51 @@ function gmForced(key) {
   try { const v = game.settings.get(MODULE_ID, key); return v && v !== "none" ? v : null; } catch { return null; }
 }
 
-function streakBonus(owner, type, result) {
-  if (!state.streaks || type !== "d20" || !Number.isFinite(result)) return null;
-  const h = history.get(owner) ?? [];
-  h.push(result);
-  if (h.length > 5) h.shift();
-  history.set(owner, h);
-  const n = h.length;
-  if (n >= 2 && h[n - 1] === 20 && h[n - 2] === 20) return { fx: "ADFSupernova", snd: "fanfare" };
-  if (n >= 3 && h.slice(-3).every((r) => r <= 5)) { h.length = 0; return { fx: "ADFSadRain", snd: "trombone" }; }
-  return null;
+/** Dice that appear within a moment of each other from one player are one roll. */
+function rollFor(owner, now) {
+  let g = rollGroups.get(owner);
+  if (!g || now - g.last > 400) {
+    g = { last: now, d20s: [] };
+    rollGroups.set(owner, g);
+  }
+  g.last = now;
+  return g;
+}
+
+/**
+ * A finished roll. Two rolls in a row with a natural 20 celebrate; three rolls in a row where every d20
+ * came up 5 or less get sympathy. Counted per roll, not per die: a 2d20 with two 20s is one good roll.
+ */
+function closeRoll(owner, g) {
+  if (!g.d20s.length) return null;
+  const s = streaks.get(owner) ?? { nat20: 0, low: 0 };
+  const crits = g.d20s.filter((d) => d.crit > 0);
+  let bonus = null;
+  if (crits.length) {
+    s.low = 0;
+    if (++s.nat20 >= 2) { s.nat20 = 0; bonus = { fx: "ADFSupernova", snd: "fanfare", mesh: crits[crits.length - 1].mesh }; }
+  } else if (g.d20s.every((d) => d.result <= 5)) {
+    s.nat20 = 0;
+    if (++s.low >= 3) { s.low = 0; bonus = { fx: "ADFSadRain", snd: "trombone", mesh: g.d20s[g.d20s.length - 1].mesh }; }
+  } else { s.nat20 = 0; s.low = 0; }
+  streaks.set(owner, s);
+  return bonus;
+}
+
+let glowEl = null;
+/** A soft pulse of colour at the edge of the screen: gold for a nat 20, red for a nat 1. */
+function flashScreen(dir) {
+  if (!state.screenGlow || LIVE.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  if (!glowEl) {
+    glowEl = document.createElement("div");
+    glowEl.className = "adf-screen-glow";
+    glowEl.setAttribute("aria-hidden", "true");
+    document.body.append(glowEl);
+  }
+  glowEl.style.setProperty("--adf-glow", dir > 0 ? "#ffcf5a" : "#e0281c");
+  glowEl.classList.remove("adf-on");
+  void glowEl.offsetWidth;                                         // restart the animation
+  glowEl.classList.add("adf-on");
 }
 
 /** Called every frame from the FX loop. */
@@ -272,6 +311,11 @@ export function pickerFrame(now) {
     if (mode === "epic" && (!fx || fx === "none")) fx = "ADFStarburst";
     const forced = gmForced("gm-force-effect") ?? ov.adfEffect;
     fx = forced ?? fx;
+    if (ov.adfEffect && EFFECTS[ov.adfEffect]?.snd) snd = EFFECTS[ov.adfEffect].snd;   // a macro's effect brings its own sound
+    if (crit) {
+      rollFor(owner, now).d20s.push({ mesh: dicemesh, result, crit });
+      if (owner === game.user?.id || state.showOthers) flashScreen(crit);
+    } else if (type === "d20" && Number.isFinite(result)) rollFor(owner, now).d20s.push({ mesh: dicemesh, result, crit });
 
     const extra = [];
     if (fx && fx !== "none" && EFFECTS[fx]) {
@@ -280,13 +324,23 @@ export function pickerFrame(now) {
       const delay = landed++ * 0.08;
       if (crit || forced || landed <= LANDING_EFFECT_CAP) extra.push({ specialEffect: fx, options: { delay } });
     }
-    const bonus = streakBonus(owner, type, result);
-    if (bonus) { extra.push({ specialEffect: bonus.fx, options: {} }); snd = bonus.snd; }
-    if (state.sounds && snd && snd !== "none" && (crit || bonus || ++landedSounds <= LANDING_SOUND_CAP)) {
-      const s = soundSfx(snd);
+    if (state.sounds && snd && snd !== "none" && (crit || ov.adfEffect || ++landedSounds <= LANDING_SOUND_CAP)) {
+      // landing sounds vary a little in volume, so a few dice landing don't sound like one machine
+      const s = soundSfx(snd, crit || ov.adfEffect ? {} : { vary: true });
       if (s) extra.push(s);
     }
     if (extra.length) dicemesh.specialEffects = [...(dicemesh.specialEffects ?? []), ...extra];
+  }
+  // rolls whose dice have all appeared: streak reactions
+  for (const [owner, g] of rollGroups) {
+    if (now - g.last <= 400) continue;                              // still being thrown
+    rollGroups.delete(owner);
+    if (!state.streaks || mode === "calm") continue;
+    const bonus = closeRoll(owner, g);
+    if (!bonus) continue;
+    const extra = [{ specialEffect: bonus.fx, options: {} }];
+    if (state.sounds) { const s = soundSfx(bonus.snd); if (s) extra.push(s); }
+    bonus.mesh.specialEffects = [...(bonus.mesh.specialEffects ?? []), ...extra];
   }
   try {
     trails.update(now, box, (m) => m.userData?.adfTrail);
