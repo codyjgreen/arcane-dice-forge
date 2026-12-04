@@ -542,8 +542,8 @@ uniform vec3 uColB;
 varying vec2 vC;
 void main() {
   float x = max(1.0 - abs(vC.x), 0.0);
-  float core = pow(x, 3.0);
-  float halo = pow(x, 1.2) * 0.35;
+  float core = pow(x, 2.2);
+  float halo = pow(x, 1.2) * 0.45;
   float grow = smoothstep(0.0, 0.12, uTime);                              // shoots up from the die
   float fade = smoothstep(0.0, 0.08, uTime) * (1.0 - smoothstep(uLife * 0.55, uLife, uTime));
   float flick = 0.85 + 0.15 * sin(uTime * 40.0 + vC.y * 9.0);

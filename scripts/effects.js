@@ -9,7 +9,7 @@ import { LIVE } from "./liquid-core.js";
 // layer helpers
 const P = (o) => ({ type: "p", count: 60, ...o });
 const G = (ground, colors, o = {}) => ({ type: "g", ground, colors, radius: 2.6, life: 2.2, ...o });
-const B = (o) => ({ type: "beam", width: 0.9, height: 6, life: 1.6, colors: ["#ffffff"], ...o });          // light pillar
+const B = (o) => ({ type: "beam", width: 1.1, height: 6, life: 1.6, colors: ["#ffffff"], ...o });          // light pillar
 const BOLT = (o) => ({ type: "bolt", height: 7, width: 0.3, life: 0.9, colors: ["#ffffff", "#80c8ff"], ...o });   // lightning from above
 const TXT = (o) => ({ type: "text", text: "CRITICAL!", size: [3.6, 0.9], life: 1.8, colors: ["#ffd23a"], ...o });  // floating words
 
@@ -225,15 +225,15 @@ export const EFFECTS = {
 
   // ------------------------------------------------------------ pillars, bolts, words
   ADFLightPillar: { name: "Light Pillar", tags: "holy", layers: [
-    B({ colors: ["#fff8d0", "#ffd36b"], width: 1.0, height: 6.5, life: 1.8 }),
+    B({ colors: ["#fff8d0", "#ffd36b"], width: 1.3, height: 6.5, life: 1.8 }),
     G("flash", GOLD, { radius: 3, life: 1.2 }),
     P({ count: 60, motion: "float", speed: [0.8, 2.2], radius: 1.3, size: [0.14, 0], colors: ["#ffffff", "#ffe8a0"], shape: "star", life: 2, delay: 0.6 })] },
   ADFSoulBeam: { name: "Soul Beam", tags: "arcane", layers: [
-    B({ colors: ["#f0d0ff", "#8a3aff"], width: 0.8, height: 7, life: 1.6 }),
+    B({ colors: ["#f0d0ff", "#8a3aff"], width: 1.0, height: 7, life: 1.6 }),
     G("sigil", ["#c58bff", "#7a3aff"], { life: 2.2, radius: 2.2 }),
     P({ count: 50, motion: "spiral", speed: [1.2, 2.6], spin: 5, radius: 1.0, size: [0.14, 0.02], colors: ["#e0b0ff", "#7a3aff"], life: 1.6, delay: 0.4 })] },
   ADFHealingLight: { name: "Healing Light", tags: "holy", layers: [
-    B({ colors: ["#eaffd0", "#5aff8a"], width: 1.2, height: 5.5, life: 2 }),
+    B({ colors: ["#eaffd0", "#5aff8a"], width: 1.4, height: 5.5, life: 2 }),
     G("flash", ["#d8ffb0", "#3aff7a"], { radius: 2.4, life: 1.8 }),
     // small soft stars drifting up: the icon sprite at this size tiled into a flat wash, so these are drawn, not sampled
     P({ count: 46, motion: "float", speed: [0.6, 1.6], radius: 1.3, size: [0.2, 0], colors: ["#ffffff", "#8affb0"], shape: "star", life: 2.2, delay: 0.6, flicker: 0.35 })] },
