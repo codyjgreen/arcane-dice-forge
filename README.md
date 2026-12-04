@@ -325,6 +325,12 @@ no console errors. A ten-die roll with a trail and an effect on every die held t
 v7.4.0 was checked on the same setup: the redesigned Forge window (thumbnails, filters, the favourite star), liquid
 cores with the new lighting, the smoke sprite, the Sparks trail and the redone face textures, with no console errors.
 
+v7.5.0 to v7.5.2 were checked on the same server: the new effects (the pillar, the bolt and the words after they
+were made to follow the camera, so they show from Dice So Nice's top-down view), the die glowing in the effect's
+colour, the screen shake, the gold pulse at the screen edge on a nat 20, and the streak count (a 2d20 with two
+20s is one roll; the second roll in a row with a 20 adds the Supernova; the count then resets). No errors from
+the module in the console.
+
 - The **first time** a new dice set appears in a session, Dice So Nice paints its faces (~0.2-0.3 s hitch, the same
   as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads,
   and so is every other active player's chosen dice set, so the first roll anyone makes doesn't hitch.
