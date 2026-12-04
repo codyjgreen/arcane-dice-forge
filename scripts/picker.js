@@ -38,11 +38,15 @@ export const PICKS = [
 ];
 const DEFAULTS = Object.fromEntries(PICKS.map(([, , , , def, field]) => [field, def]));
 
+/** Which rolls the module's sounds play on. "off" is the same as unticking "Play Arcane Dice Forge sounds". */
+export const SOUND_WHEN = { all: "Every roll", crits: "Nat 20 and nat 1 only", nat20: "Nat 20 only", nat1: "Nat 1 only", off: "Off" };
+
 const state = {
   showOthers: true,
   seasonal: true,
   streaks: true,
   sounds: true,
+  soundWhen: "all",
   screenGlow: true,
   performance: "auto"
 };
@@ -112,6 +116,12 @@ export function registerPickerSettings() {
     name, hint, scope: "client", config: true, type: Boolean, default: def, onChange: (v) => { state[field] = !!v; }
   });
   bool("fx-sounds", "Play Arcane Dice Forge sounds", "Nat 20 / nat 1 / landing sounds (yours and other players').", true, "sounds");
+  game.settings.register(MODULE_ID, "fx-sound-when", {
+    name: "Play sounds for",
+    hint: "Which rolls play Arcane Dice Forge sounds (yours and other players'). 'Off' is the same as unticking 'Play Arcane Dice Forge sounds'.",
+    scope: "client", config: true, type: String, choices: SOUND_WHEN, default: "all",
+    onChange: (v) => { state.soundWhen = SOUND_WHEN[v] ? v : "all"; }
+  });
   game.settings.register(MODULE_ID, "fx-sound-volume", {
     name: "Sound volume",
     hint: "Volume of Arcane Dice Forge sounds (100 = normal, on top of Foundry's own interface volume and secret-roll muting).",
@@ -165,6 +175,8 @@ export function initPicker() {
   state.seasonal = get("fx-seasonal", true) !== false;
   state.streaks = get("fx-streaks", true) !== false;
   state.sounds = get("fx-sounds", true) !== false;
+  const when = get("fx-sound-when", "all");
+  state.soundWhen = SOUND_WHEN[when] ? when : "all";
   state.screenGlow = get("fx-screen-glow", true) !== false;
   state.performance = get("fx-performance", "auto");
   TRAIL_TUNING.density = Number(get("fx-trail-density", 100)) / 100 || 1;
@@ -233,10 +245,10 @@ function closeRoll(owner, g) {
   let bonus = null;
   if (crits.length) {
     s.low = 0;
-    if (++s.nat20 >= 2) { s.nat20 = 0; bonus = { fx: "ADFSupernova", snd: "fanfare", mesh: crits[crits.length - 1].mesh }; }
+    if (++s.nat20 >= 2) { s.nat20 = 0; bonus = { fx: "ADFSupernova", snd: "fanfare", mesh: crits[crits.length - 1].mesh, crit: 1 }; }
   } else if (g.d20s.every((d) => d.result <= 5)) {
     s.nat20 = 0;
-    if (++s.low >= 3) { s.low = 0; bonus = { fx: "ADFSadRain", snd: "trombone", mesh: g.d20s[g.d20s.length - 1].mesh }; }
+    if (++s.low >= 3) { s.low = 0; bonus = { fx: "ADFSadRain", snd: "trombone", mesh: g.d20s[g.d20s.length - 1].mesh, crit: 0 }; }
   } else { s.nat20 = 0; s.low = 0; }
   streaks.set(owner, s);
   return bonus;
@@ -256,6 +268,12 @@ function flashScreen(dir) {
   glowEl.classList.remove("adf-on");
   void glowEl.offsetWidth;                                         // restart the animation
   glowEl.classList.add("adf-on");
+}
+
+/** Whether a sound may play for a die that landed: crit is 1 (nat 20), -1 (nat 1) or 0 (anything else). */
+function soundAllowed(crit) {
+  const when = state.sounds ? state.soundWhen : "off";
+  return when === "all" || (when === "crits" && crit !== 0) || (when === "nat20" && crit > 0) || (when === "nat1" && crit < 0);
 }
 
 /** Called every frame from the FX loop. */
@@ -324,7 +342,7 @@ export function pickerFrame(now) {
       const delay = landed++ * 0.08;
       if (crit || forced || landed <= LANDING_EFFECT_CAP) extra.push({ specialEffect: fx, options: { delay } });
     }
-    if (state.sounds && snd && snd !== "none" && (crit || ov.adfEffect || ++landedSounds <= LANDING_SOUND_CAP)) {
+    if (soundAllowed(crit) && snd && snd !== "none" && (crit || ov.adfEffect || ++landedSounds <= LANDING_SOUND_CAP)) {
       // landing sounds vary a little in volume, so a few dice landing don't sound like one machine
       const s = soundSfx(snd, crit || ov.adfEffect ? {} : { vary: true });
       if (s) extra.push(s);
@@ -339,7 +357,7 @@ export function pickerFrame(now) {
     const bonus = closeRoll(owner, g);
     if (!bonus) continue;
     const extra = [{ specialEffect: bonus.fx, options: {} }];
-    if (state.sounds) { const s = soundSfx(bonus.snd); if (s) extra.push(s); }
+    if (soundAllowed(bonus.crit)) { const s = soundSfx(bonus.snd); if (s) extra.push(s); }
     bonus.mesh.specialEffects = [...(bonus.mesh.specialEffects ?? []), ...extra];
   }
   try {

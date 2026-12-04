@@ -115,6 +115,11 @@ keeps their own. Previews of every effect and trail are in the [Gallery](#11-gal
 **Also as Dice So Nice special effects:** all 75 effects are registered in *Dice So Nice → Special Effects* as
 "Arcane Dice Forge: ...". Use that if you want different triggers (e.g. *max on a d8*, or a formula).
 
+Those Dice So Nice lines are separate from the settings above, and both play if you use both. If an effect
+shows up on every roll when you chose none for landings, look in *Dice So Nice → Settings → Special Effects*
+for a line that plays an "Arcane Dice Forge: ..." effect on every d20 result and remove it (or narrow it to
+the results you want).
+
 ## 5. The Dice Forge window: combos, sounds and streaks
 
 Picking a dice set, trail, effects and sounds one setting at a time works, but it's slower than it needs to be.
@@ -138,7 +143,10 @@ search box. The tabs work with the arrow keys, and the list keeps its place when
 **Sounds:** nat 20 / nat 1 / landing can each play a sound, independent of the burst effect. They're synthesized
 specifically for this module (license-free), respect secret-roll muting the same way Dice So Nice's own sounds do,
 and have their own volume slider on top of Foundry's interface volume (*Configure Settings → Sound volume*).
-Toggle all of them off with *Configure Settings → Play Arcane Dice Forge sounds*.
+One control decides when they play: **Play sounds for** (at the top of the Forge window's Sounds tab, or
+*Configure Settings → Play sounds for*): *Every roll*, *Nat 20 and nat 1 only*, *Nat 20 only*, *Nat 1 only* or
+*Off*. *Off* is the same as unticking *Configure Settings → Play Arcane Dice Forge sounds*. It applies to your
+browser, whoever is rolling.
 
 Every effect has a sound that goes with it: picking an effect in the Effects tab picks that sound too (change it
 in the Sounds tab). The heavier effects also jolt the dice overlay and light the die up in the effect's colour
@@ -244,6 +252,7 @@ pick the sound.
 | My landing effect | None | |
 | My nat 20 / nat 1 / landing sound | Crystal Chime / Doom Thud / None | see section 5 |
 | Play Arcane Dice Forge sounds | On | turns all of the above sounds on/off at once |
+| Play sounds for | Every roll | Every roll / Nat 20 and nat 1 only / Nat 20 only / Nat 1 only / Off; see section 5 |
 | Sound volume | 100 | 0-200, on top of Foundry's interface volume; see section 5 |
 | Seasonal surprises | On | see section 5 |
 | Streak reactions | On | see section 5 |

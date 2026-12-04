@@ -6,7 +6,7 @@ import { EFFECTS } from "./effects.js";
 import { TRAILS } from "./trails.js";
 import { SOUNDS } from "./sounds.js";
 import { COMBOS, seasonalCombo } from "./combos.js";
-import { MODULE_ID, SYSTEM_CHOICES, currentPicks, applyLook, encodeLook, decodeLook } from "./picker.js";
+import { MODULE_ID, SYSTEM_CHOICES, SOUND_WHEN, currentPicks, applyLook, encodeLook, decodeLook } from "./picker.js";
 import { characterLook } from "./rollstart.js";
 import { lookOf } from "./looks.js";
 import { ThumbSheet, drawDice, drawEffect, drawTrail, drawCombo } from "./forge-thumbs.js";
@@ -185,6 +185,13 @@ export class DiceForgeApp extends ApplicationV2 {
     content.querySelectorAll("select[data-force]").forEach((sel) => sel.addEventListener("change", (ev) => {
       game.settings.set(MODULE_ID, ev.target.dataset.force, ev.target.value).then(() => this.render());
     }));
+    // "Play sounds for": Off unticks the master switch, anything else ticks it and sets the restriction
+    content.querySelector("select[data-soundwhen]")?.addEventListener("change", async (ev) => {
+      const v = ev.target.value;
+      if (v !== "off") await game.settings.set(MODULE_ID, "fx-sound-when", v);
+      await game.settings.set(MODULE_ID, "fx-sounds", v !== "off");
+      this.render();
+    });
     // left / right arrows move between the tabs
     const tablist = content.querySelector(".adf-tabs");
     tablist?.addEventListener("keydown", (ev) => {
@@ -307,13 +314,19 @@ export class DiceForgeApp extends ApplicationV2 {
             prev({ kind: "effect", id }, `Preview ${e.name}`) + use("fx20", id, "20", `Use ${e.name} for a nat 20`) + use("fx1", id, "1", `Use ${e.name} for a nat 1`) + use("fxLand", id, "Land", `Use ${e.name} for every other landing`) });
         }).join("") +
           this.#card({ name: "None", sub: "clear", cell: cell("none"), buttons: use("fx20", "none", "20", "No nat 20 effect") + use("fx1", "none", "1", "No nat 1 effect") + use("fxLand", "none", "Land", "No landing effect") }), true);
-      case "sounds":
-        return grid(Object.entries(SOUNDS).map(([id, s]) => {
+      case "sounds": {
+        // one place to turn the module's sounds off, or keep them for nat 20s / nat 1s only
+        const on = game.settings.get(MODULE_ID, "fx-sounds") !== false;
+        const when = on ? (SOUND_WHEN[game.settings.get(MODULE_ID, "fx-sound-when")] ? game.settings.get(MODULE_ID, "fx-sound-when") : "all") : "off";
+        const head = `<div class="adf-row"><label for="adf-sound-when">Play sounds for</label><select id="adf-sound-when" data-soundwhen>${Object.entries(SOUND_WHEN).map(([k, v]) => `<option value="${esc(k)}" ${k === when ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></div>
+          <p class="adf-hint">This is for your browser, whoever is rolling. The sounds themselves are chosen below; picking an effect in the Effects tab picks its sound too.</p>`;
+        return head + grid(Object.entries(SOUNDS).map(([id, s]) => {
           const used = [look.snd20 === id && "nat 20", look.snd1 === id && "nat 1", look.sndLand === id && "landing"].filter(Boolean);
           return this.#card({ name: s.name, sub: used.join(" · ") || "sound", icon: "fa-solid fa-volume-high", active: used.length > 0, buttons:
             prev({ kind: "sound", id }, `Play ${s.name}`) + use("snd20", id, "20", `Use ${s.name} for a nat 20`) + use("snd1", id, "1", `Use ${s.name} for a nat 1`) + use("sndLand", id, "Land", `Use ${s.name} for every other landing`) });
         }).join("") +
           this.#card({ name: "None", sub: "silence", icon: "fa-solid fa-volume-xmark", buttons: use("snd20", "none", "20", "No nat 20 sound") + use("snd1", "none", "1", "No nat 1 sound") + use("sndLand", "none", "Land", "No landing sound") }), true);
+      }
       case "gm": {
         const mode = game.settings.get(MODULE_ID, "gm-spectacle");
         const opt = (choices, cur) => Object.entries(choices).map(([k, v]) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
