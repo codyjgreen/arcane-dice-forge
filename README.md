@@ -347,6 +347,11 @@ colour, the screen shake, the gold pulse at the screen edge on a nat 20, and the
 20s is one roll; the second roll in a row with a 20 adds the Supernova; the count then resets). No errors from
 the module in the console.
 
+v7.7.0 was checked on the same server: a Howling Wolf die with the Radiant Starburst effect in a frozen frame
+(the glass charm, the particles staying off the die's faces, the numbers readable), with no errors from the
+module in the console. On the preview bench all 143 sets rendered and all 75 effects played with no errors or
+warnings, and the frame cost at giant size was unchanged to within 0.2 ms on an RTX 5090.
+
 - The **first time** a new dice set appears in a session, Dice So Nice paints its faces (~0.2-0.3 s hitch, the same
   as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads,
   and so is every other active player's chosen dice set, so the first roll anyone makes doesn't hitch.
