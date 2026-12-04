@@ -313,6 +313,9 @@ cores at every quality level, effects, trails, a ten-die roll with landing effec
 no console errors. A ten-die roll with a trail and an effect on every die held the display's full rate (about
 6.5 ms per frame on a 154 Hz screen, no frame over 25 ms).
 
+v7.4.0 was checked on the same setup: the redesigned Forge window (thumbnails, filters, the favourite star), liquid
+cores with the new lighting, the smoke sprite, the Sparks trail and the redone face textures, with no console errors.
+
 - The **first time** a new dice set appears in a session, Dice So Nice paints its faces (~0.2-0.3 s hitch, the same
   as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads,
   and so is every other active player's chosen dice set, so the first roll anyone makes doesn't hitch.
