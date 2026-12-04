@@ -17,6 +17,8 @@ import { EFFECT_CHOICES, EFFECTS } from "./effects.js";
 import { TRAIL_CHOICES, TRAILS, TrailSystem, TRAIL_TUNING } from "./trails.js";
 import { SOUND_CHOICES, soundSfx } from "./sounds.js";
 import { COMBOS, seasonalCombo } from "./combos.js";
+import { setQuality } from "./liquid-core.js";
+import { baseQuality } from "./fx.js";
 
 export const MODULE_ID = "arcane-dice-forge";
 const FLAG = "picks";
@@ -29,10 +31,10 @@ export const PICKS = [
   ["my-trail", "My dice trail", "Particles that follow your dice across the table. Everyone sees your trail.", TRAIL_CHOICES, "none", "trail"],
   ["my-fx-20", "My nat 20 effect", "Plays around your d20 when it lands on a natural 20, with any dice theme.", EFFECT_CHOICES, "ADFStarburst", "fx20"],
   ["my-fx-1", "My nat 1 effect", "Plays around your d20 when it lands on a natural 1.", EFFECT_CHOICES, "ADFDoomSmoke", "fx1"],
-  ["my-fx-land", "My landing effect (every other die)", "Plays around every one of your dice when it lands (except nat 20 / nat 1 d20s). Can get busy with big rolls!", EFFECT_CHOICES, "none", "fxLand"],
+  ["my-fx-land", "My landing effect (every other die)", "Plays around every one of your dice when it lands (except nat 20 / nat 1 d20s). On big rolls they start one after another, up to six at a time.", EFFECT_CHOICES, "none", "fxLand"],
   ["my-snd-20", "My nat 20 sound", "Plays on a natural 20 (uses Dice So Nice's volume).", SOUND_CHOICES, "chime", "snd20"],
   ["my-snd-1", "My nat 1 sound", "Plays on a natural 1.", SOUND_CHOICES, "doom", "snd1"],
-  ["my-snd-land", "My landing sound (every other die)", "Plays for every other die when it lands.", SOUND_CHOICES, "none", "sndLand"]
+  ["my-snd-land", "My landing sound (every other die)", "Plays for every other die when it lands (up to three at once on big rolls).", SOUND_CHOICES, "none", "sndLand"]
 ];
 const DEFAULTS = Object.fromEntries(PICKS.map(([, , , , def, field]) => [field, def]));
 
@@ -43,7 +45,11 @@ const state = {
   sounds: true,
   performance: "auto"
 };
-let perfLastT = 0, perfSlowSince = 0;
+let perfLastT = 0, perfSlowSince = 0, perfFastSince = 0, throttle = 0;
+// Every die of a big roll lands on the same frame. Landing effects and sounds are staggered, and the ones
+// nobody asked for specifically stop after this many, so a handful of dice doesn't stack a wall of them.
+const LANDING_EFFECT_CAP = 6;
+const LANDING_SOUND_CAP = 3;
 const trails = new TrailSystem();
 const seen = new WeakSet();
 const history = new Map();          // userId -> last d20 results (most recent last)
@@ -116,7 +122,7 @@ export function registerPickerSettings() {
     hint: "Auto: if your computer can't keep up with a roll's trails for a couple of seconds, trail density is quietly halved until things catch up. High: never throttle. Low: always run at half trail density.",
     scope: "client", config: true, type: String, default: "auto",
     choices: { auto: "Auto (recommended)", high: "High (never throttle)", low: "Low (always lighter)" },
-    onChange: (v) => { state.performance = v; perfSlowSince = 0; TRAIL_TUNING.autoScale = v === "low" ? 0.5 : 1; }
+    onChange: (v) => { state.performance = v; perfSlowSince = perfFastSince = 0; throttle = 0; TRAIL_TUNING.autoScale = v === "low" ? 0.5 : 1; if (v !== "auto") setQuality(baseQuality()); }
   });
   game.settings.register(MODULE_ID, "fx-trail-density", {
     name: "Trail density",
@@ -222,14 +228,20 @@ export function pickerFrame(now) {
     perfLastT = now;
     const list0 = box.throwEngine?.diceList ?? [];
     if (list0.length) {
-      if (dt > 33) { if (!perfSlowSince) perfSlowSince = now; }
-      else if (dt < 22) perfSlowSince = 0;
-      TRAIL_TUNING.autoScale = perfSlowSince && now - perfSlowSince > 1500 ? 0.5 : 1;
-    } else { perfSlowSince = 0; TRAIL_TUNING.autoScale = 1; }
+      if (dt > 33) { perfFastSince = 0; if (!perfSlowSince) perfSlowSince = now; }
+      else if (dt < 22) { perfSlowSince = 0; if (!perfFastSince) perfFastSince = now; }
+      // A second and a half of slow frames: step down a notch (half the trail particles, a coarser core).
+      // Climb back one notch at a time, and only after a few seconds of quick frames.
+      if (perfSlowSince && now - perfSlowSince > 1500 && throttle < 2) { throttle++; perfSlowSince = now; }
+      else if (perfFastSince && now - perfFastSince > 4000 && throttle > 0) { throttle--; perfFastSince = now; }
+    } else { perfSlowSince = perfFastSince = 0; throttle = 0; }
+    TRAIL_TUNING.autoScale = throttle >= 1 ? 0.5 : 1;
+    setQuality(Math.max(0, baseQuality() - throttle));
   }
   const mode = spectacle();
   TRAIL_TUNING.mode = mode === "epic" ? 2 : 1;
   const list = box.throwEngine?.diceList ?? [];
+  let landed = 0, landedSounds = 0;
   for (const dicemesh of list) {
     if (seen.has(dicemesh)) continue;
     seen.add(dicemesh);
@@ -258,13 +270,22 @@ export function pickerFrame(now) {
       if (result >= 10) { fx = "ADFHalo"; snd = "angelic"; } else { fx = "ADFTombstone"; snd = "gong"; }
     }
     if (mode === "epic" && (!fx || fx === "none")) fx = "ADFStarburst";
-    fx = gmForced("gm-force-effect") ?? ov.adfEffect ?? fx;
+    const forced = gmForced("gm-force-effect") ?? ov.adfEffect;
+    fx = forced ?? fx;
 
     const extra = [];
-    if (fx && fx !== "none" && EFFECTS[fx]) extra.push({ specialEffect: fx, options: {} });
+    if (fx && fx !== "none" && EFFECTS[fx]) {
+      // start them one after another, and for plain landings stop after a few (a nat 20 / nat 1 or an
+      // effect the GM or a macro asked for always plays)
+      const delay = landed++ * 0.08;
+      if (crit || forced || landed <= LANDING_EFFECT_CAP) extra.push({ specialEffect: fx, options: { delay } });
+    }
     const bonus = streakBonus(owner, type, result);
     if (bonus) { extra.push({ specialEffect: bonus.fx, options: {} }); snd = bonus.snd; }
-    if (state.sounds && snd && snd !== "none") { const s = soundSfx(snd); if (s) extra.push(s); }
+    if (state.sounds && snd && snd !== "none" && (crit || bonus || ++landedSounds <= LANDING_SOUND_CAP)) {
+      const s = soundSfx(snd);
+      if (s) extra.push(s);
+    }
     if (extra.length) dicemesh.specialEffects = [...(dicemesh.specialEffects ?? []), ...extra];
   }
   try {

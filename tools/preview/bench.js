@@ -19,7 +19,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-import { SPRITES, LIVE, advanceClock, patchLiquidShader } from "../../scripts/liquid-core.js";
+import { SPRITES, LIVE, NOISE, QUALITY, setQuality, advanceClock, patchLiquidShader } from "../../scripts/liquid-core.js";
 import { ICON_INDEX } from "../../scripts/icons.js";
 import { LIQUID_SETS } from "../../scripts/liquid-sets.js";
 import { INCLUSION_SETS } from "../../scripts/inclusion-sets.js";
@@ -44,7 +44,10 @@ const SETS = [...LIQUID_SETS, ...INCLUSION_SETS].map((s) => ({
 /* ------------------------------------------------------------------ renderer */
 const canvas = $("view");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1);
+// ?ss=3 renders at three times the window size in each direction. On a fast GPU the shader's share of a
+// frame is too small to compare at 1x; supersampling multiplies it so before/after numbers mean something.
+const SS = Math.max(1, Number(params.get("ss") ?? 1));
+renderer.setPixelRatio(SS);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.info.autoReset = false;
 
@@ -86,6 +89,7 @@ let useBloom = true;
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(SS);
   composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -273,16 +277,20 @@ function render() {
 }
 
 /** Draw one repeatable frame. `t` is seconds since the throw began (or since the effect began with no trail). */
-async function show({ set = current.set, effect = current.effect, trail = current.trail, crit = current.crit, scale = current.scale, bloom = current.bloom, t = 0 } = {}) {
+async function show({ set = current.set, effect = current.effect, trail = current.trail, crit = current.crit, scale = current.scale, bloom = current.bloom, quality = current.quality, t = 0 } = {}) {
   stop();
-  Object.assign(current, { set, effect, trail, crit, scale, bloom });
+  Object.assign(current, { set, effect, trail, crit, scale, bloom, quality });
   useBloom = bloom;
+  setQuality(quality);
   const chosen = buildDie(set, { crit, scale });
   LIVE.time.value = t;
   const hasTrail = trail && trail !== "none";
   frameCamera(hasTrail);
-  if (hasTrail) simulateThrow(Math.min(t / THROW_TIME, 1), trail);
-  else { resetTrails(); atRest(); }
+  if (hasTrail) {
+    simulateThrow(Math.min(t / THROW_TIME, 1), trail);
+    // let the trail system see the frame's real time: particles age, and idle pools switch themselves off
+    trails.update(t * 1000, box, () => null);
+  } else { resetTrails(); atRest(); }
   clearEffect();
   if (effect && effect !== "none" && EFFECT_CLASSES[effect]) {
     const t0 = hasTrail ? THROW_TIME : 0;
@@ -315,7 +323,8 @@ async function play(opts = {}) {
     last = now;
     const s = (t % (THROW_TIME + 3.2)) / THROW_TIME;
     if (trail && trail !== "none") {
-      if (s <= 1) { throwPose(s); trails.update(now, box, () => trail); }
+      if (s <= 1) throwPose(s);
+      trails.update(now, box, () => (s <= 1 ? trail : null));
     }
     if (activeEffect) {
       if (t > THROW_TIME + 3.2) { clearEffect(); }
@@ -338,15 +347,20 @@ async function measure({ frames = 30, ...opts } = {}) {
   const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   render();
   sync();
-  const t0 = performance.now();
+  const times = [];
   for (let i = 0; i < frames; i++) {
     LIVE.time.value = (opts.t ?? 0) + i * 0.016;
+    const f0 = performance.now();
     render();
     sync();
+    times.push(performance.now() - f0);
   }
-  const ms = (performance.now() - t0) / frames;
+  times.sort((a, b) => a - b);
+  const round = (v) => Math.round(v * 1000) / 1000;
   return {
-    ms: Math.round(ms * 100) / 100,
+    ms: round(times[Math.floor(times.length / 2)]),   // median
+    min: round(times[0]),
+    p90: round(times[Math.floor(times.length * 0.9)]),
     calls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
     programs: renderer.info.programs?.length ?? 0,
@@ -361,7 +375,8 @@ const current = {
   trail: params.get("trail") ?? "none",
   crit: Number(params.get("crit") ?? 0),
   scale: Number(params.get("scale") ?? 1),
-  bloom: params.get("bloom") !== "0"
+  bloom: params.get("bloom") !== "0",
+  quality: Number(params.get("q") ?? QUALITY.length - 1)
 };
 
 function fill(select, entries, value) {
@@ -371,6 +386,7 @@ function fill(select, entries, value) {
 fill($("set"), SETS.map((s) => [s.key, s.name]), current.set);
 fill($("effect"), [["none", "None"], ...Object.entries(EFFECTS).map(([id, e]) => [id, e.name])], current.effect);
 fill($("trail"), [["none", "None"], ...Object.entries(TRAILS).map(([id, t]) => [id, t.name])], current.trail);
+fill($("quality"), QUALITY.map((q, i) => [String(i), q.id[0].toUpperCase() + q.id.slice(1)]), String(current.quality));
 $("crit").value = String(current.crit);
 $("scale").value = String(current.scale);
 $("bloom").checked = current.bloom;
@@ -379,13 +395,14 @@ if (params.has("bare")) document.body.classList.add("bare");
 const readControls = () => ({
   set: $("set").value, effect: $("effect").value, trail: $("trail").value,
   crit: Number($("crit").value), scale: Number($("scale").value), bloom: $("bloom").checked,
-  t: Number($("time").value)
+  quality: Number($("quality").value), t: Number($("time").value)
 });
 const writeControls = () => {
   $("set").value = current.set; $("effect").value = current.effect; $("trail").value = current.trail;
   $("crit").value = String(current.crit); $("scale").value = String(current.scale); $("bloom").checked = current.bloom;
+  $("quality").value = String(current.quality);
 };
-for (const id of ["set", "effect", "trail", "crit", "scale", "bloom"]) {
+for (const id of ["set", "effect", "trail", "crit", "scale", "bloom", "quality"]) {
   $(id).addEventListener("change", () => { writeControls(); show(readControls()); });
 }
 $("time").addEventListener("input", () => { $("timeOut").textContent = Number($("time").value).toFixed(2); show(readControls()); });
@@ -408,9 +425,10 @@ window.bench = {
   effects: Object.keys(EFFECTS),
   trails: Object.keys(TRAILS),
   show, play, stop, measure,
+  quality: setQuality,
   state: () => ({ ...current }),
   // internals, for poking at from the console
-  debug: { trails, box, scene, render, get die() { return die; }, get effect() { return activeEffect; } }
+  debug: { trails, box, scene, render, LIVE, NOISE, get die() { return die; }, get effect() { return activeEffect; } }
 };
 
 window.addEventListener("error", (ev) => {

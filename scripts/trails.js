@@ -2,7 +2,7 @@
  * Dice trails: particles left behind every die while it tumbles across the table.
  * Works with any dice system/theme. One pooled mesh per trail type, GPU-animated (fx-engine.js).
  */
-import { threeFrom, ensureAtlas, particleUniforms, particleMesh } from "./fx-engine.js";
+import { threeFrom, ensureAtlas, particleUniforms, particleGeometry, particleMesh } from "./fx-engine.js";
 
 // Rates/sizes were tuned on the live table: icon trails are sparse, glow trails denser.
 const T_ = (name, rate, layer) => {
@@ -91,10 +91,15 @@ export class TrailSystem {
     if (!T) return null;
     const recipe = TRAILS[id];
     const atlas = ensureAtlas(T);
-    const made = particleMesh(T, recipe.layer.count, particleUniforms(recipe.layer, this.time, unit, atlas), "trail", true);
-    if (recipe.layer.additive !== false && recipe.layer.shape !== "smoke") made.mesh.layers.mask |= (dicemesh.layers?.mask ?? 1);
-    this.scene.add(made.mesh);
-    p = { ...made, next: 0, count: recipe.layer.count };
+    const made = particleGeometry(T, recipe.layer.count, true);
+    const mesh = particleMesh(T, made.geometry, particleUniforms(recipe.layer, this.time, unit, atlas), "p");
+    if (recipe.layer.additive !== false && recipe.layer.shape !== "smoke") mesh.layers.mask |= (dicemesh.layers?.mask ?? 1);
+    mesh.visible = false;   // nothing alive in it yet
+    this.scene.add(mesh);
+    p = {
+      mesh, aOrigin: made.aOrigin, aBorn: made.aBorn, next: 0, count: recipe.layer.count, unit,
+      life: (recipe.layer.life ?? 1.2) + (recipe.layer.delay ?? 0), lastEmit: -Infinity
+    };
     this.pools.set(id, p);
     return p;
   }
@@ -122,23 +127,40 @@ export class TrailSystem {
       if (dist < 1e-4 || dist > 50) { st.x = pos.x; st.y = pos.y; st.z = pos.z; continue; }
       const p = this.pool(id, dicemesh, unit);
       if (!p) continue;
+      if (p.unit !== unit) {
+        // Dice So Nice rescaled the dice (autoscale, window resize): particle sizes follow
+        const u = p.mesh.material.userData.adfLive ?? p.mesh.material.userData.adfSource;
+        if (u) { u.uUnit.value = unit; u.uFloor.value = 0.01 * unit; }
+        p.unit = unit;
+      }
       st.acc += dist * TRAILS[id].rate * TRAIL_TUNING.density * TRAIL_TUNING.autoScale * (TRAIL_TUNING.mode ?? 1);
       const n = Math.min(Math.floor(st.acc), 40);
       st.acc -= Math.floor(st.acc);
       const o = p.aOrigin.array, b = p.aBorn.array;
+      const i0 = p.next;
       for (let k = 0; k < n; k++) {
         const f = (k + 1) / n;
-        const x = st.x + dx * f, y = st.y + dy * f, z = st.z + dz * f;
-        const i = p.next;
-        p.next = (p.next + 1) % p.count;
-        for (let v = 0; v < 4; v++) {
-          o[(i * 4 + v) * 3] = x; o[(i * 4 + v) * 3 + 1] = y; o[(i * 4 + v) * 3 + 2] = z;
-          b[i * 4 + v] = this.time.value - (1 - f) * 0.016;
-        }
+        const i = (i0 + k) % p.count;
+        o[i * 3] = st.x + dx * f; o[i * 3 + 1] = st.y + dy * f; o[i * 3 + 2] = st.z + dz * f;
+        b[i] = this.time.value - (1 - f) * 0.016;
       }
-      if (n) { p.aOrigin.needsUpdate = true; p.aBorn.needsUpdate = true; emitted = true; }
+      if (n) {
+        // send only the instances that changed to the GPU (the ring can wrap around the end)
+        const wrap = i0 + n > p.count;
+        p.aOrigin.addUpdateRange(i0 * 3, (wrap ? p.count - i0 : n) * 3);
+        p.aBorn.addUpdateRange(i0, wrap ? p.count - i0 : n);
+        if (wrap) { p.aOrigin.addUpdateRange(0, (i0 + n - p.count) * 3); p.aBorn.addUpdateRange(0, i0 + n - p.count); }
+        p.aOrigin.needsUpdate = true;
+        p.aBorn.needsUpdate = true;
+        p.lastEmit = now;
+        p.mesh.visible = true;
+        emitted = true;
+      }
+      p.next = (i0 + n) % p.count;
       st.x = pos.x; st.y = pos.y; st.z = pos.z;
     }
+    // a pool with nothing alive in it stops drawing, so an idle trail costs nothing
+    for (const p of this.pools.values()) if (now - p.lastEmit > p.life * 1000 + 200) p.mesh.visible = false;
     if (emitted) {
       this.lastEmit = now;
       // keep Dice So Nice rendering while trails are alive

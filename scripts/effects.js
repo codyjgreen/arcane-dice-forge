@@ -3,7 +3,7 @@
  * for fx-engine.js. They are registered as Dice So Nice special effects AND offered in our own per-player
  * picker, so any effect can go with any dice.
  */
-import { threeFrom, ensureAtlas, particleUniforms, particleMesh, groundMesh, layersDuration } from "./fx-engine.js";
+import { threeFrom, ensureAtlas, particleUniforms, particleGeometry, particleMesh, groundQuad, groundMesh, releaseMaterial, layersDuration } from "./fx-engine.js";
 
 // layer helpers
 const P = (o) => ({ type: "p", count: 60, ...o });
@@ -228,6 +228,9 @@ export const EFFECT_CHOICES = Object.fromEntries(
 export function makeEffectClasses(DiceSFX) {
   return Object.entries(EFFECTS).map(([id, recipe]) => {
     const dur = layersDuration(recipe.layers);
+    // Per layer: the geometry is built once and shared by every die that plays this effect; materials
+    // go back to this list when an effect ends and are reused by the next one.
+    const cache = recipe.layers.map(() => ({ geometry: null, free: [] }));
     const cls = class extends DiceSFX {
       async play() {
         const T = threeFrom(this.dicemesh);
@@ -238,22 +241,23 @@ export function makeEffectClasses(DiceSFX) {
         this.layers = [];
         for (const [i, L] of recipe.layers.entries()) {
           const time = { value: -(L.start ?? 0) };
+          const c = cache[i];
           let mesh;
           if (L.type === "g") {
-            mesh = groundMesh(T, L, time, unit, "g");
+            mesh = groundMesh(T, L, time, unit, "g", (c.geometry ??= groundQuad(T)), c.free);
             mesh.position.set(root.position.x, 0.003 * unit, root.position.z);
           } else {
-            const pool = particleMesh(T, L.count, particleUniforms(L, time, unit, atlas), `p`);
-            mesh = pool.mesh;
+            mesh = particleMesh(T, (c.geometry ??= particleGeometry(T, L.count, false).geometry), particleUniforms(L, time, unit, atlas), "p", c.free);
             mesh.position.copy(root.position);
           }
           if (L.type === "g" ? L.additive !== false : (L.additive !== false && L.shape !== "smoke")) {
             mesh.layers.mask |= (this.dicemesh.layers?.mask ?? 1);
           }
           this.box.scene.add(mesh);
-          this.layers.push({ mesh, time, start: L.start ?? 0 });
+          this.layers.push({ mesh, time, start: L.start ?? 0, free: c.free });
         }
-        this.start = performance.now();
+        // options.delay (seconds) staggers effects that would otherwise all start on the same frame
+        this.start = performance.now() + Math.max(0, Number(this.options?.delay) || 0) * 1000;
         return true;
       }
 
@@ -265,10 +269,9 @@ export function makeEffectClasses(DiceSFX) {
       }
 
       destroy() {
-        for (const { mesh } of this.layers ?? []) {
+        for (const { mesh, free } of this.layers ?? []) {
           this.box.scene.remove(mesh);
-          mesh.geometry.dispose();
-          mesh.material.dispose();
+          releaseMaterial(free, mesh.material);
         }
         this.layers = [];
         this.destroyed = true;

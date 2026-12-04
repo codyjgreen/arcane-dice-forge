@@ -236,10 +236,11 @@ pick the sound.
 | Streak reactions | On | see section 5 |
 | Show other players' trails and effects | On | |
 | Trail density | 100 | 10-300 |
-| Performance | Auto | Auto halves trail density for a couple of seconds if your computer falls behind; see section 11 |
+| Performance | Auto | Auto halves trail density and coarsens the liquid cores a notch if your computer falls behind; see section 11 |
 | Nat 20 / nat 1: dice react | On | |
 | Liquid core: animation speed | 100 | 0 = frozen. Applies instantly |
 | Liquid core: glow | 100 | lower it if numbers are hard to read |
+| Liquid core: quality | Auto | Auto follows Dice So Nice's image quality; Low / Medium / High sample the core more or less finely. Applies instantly |
 | Glowing faces: glow | 100 | for the Glowing Faces systems |
 | Glow pulse: strength / speed | 0 / 100 | makes all glowing dice breathe |
 | Accessibility: reduced motion | Off | slows every animation and stops the glow pulse, without losing your own speed settings |
@@ -305,13 +306,17 @@ Typical frame time during a roll: **16.7 ms (60 fps)**, with 95% of frames at or
 - The **first time** a new dice set appears in a session, Dice So Nice paints its faces (~0.2-0.3 s hitch, the same
   as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads,
   and so is every other active player's chosen dice set, so the first roll anyone makes doesn't hitch.
-- **Performance: Auto** (default, *Configure Settings*) quietly halves your trail density for a couple of seconds
-  any time a roll's frame rate drops below ~30fps, then returns to normal. Set it to *Low* to always run lighter,
-  or *High* to never throttle.
+- **Performance: Auto** (default, *Configure Settings*) quietly halves your trail density and steps
+  **Liquid core: quality** down a notch any time a roll's frame rate stays below ~30fps for a second and a half,
+  and climbs back once frames are quick again. Set it to *Low* to always run lighter, or *High* to never throttle.
+- The liquid cores read their noise from a small baked texture instead of computing it per pixel, and the quality
+  setting decides how many samples each pixel takes. In the preview bench, with the die at 3x size, the core cost
+  about half as much per frame as before on High and about a third as much on Low.
 - On a slower computer: also try lowering **Trail density** yourself, setting **Liquid core: animation speed** to
   0 (frozen cores are almost free), or turning off *Show other players' trails and effects*.
-- Big rolls (10d6+) with a **landing effect** play one effect per die: keep *My landing effect* on *None* if that's
-  too much.
+- Big rolls (10d6+) with a **landing effect** start the effects one after another and stop after six at a time
+  (three landing sounds), so a handful of dice can't stack a wall of effects. A nat 20 / nat 1, or an effect the GM
+  or a macro asked for, always plays.
 - Dice So Nice's own *Graphics quality* setting matters most: *Medium* is much cheaper than *High*, but disables glow.
 
 **Accessibility:** *Accessibility: reduced motion* slows every liquid core swirl and silhouette animation and turns
@@ -385,6 +390,9 @@ All animations below are recorded from the module's own shaders.
   New trail: [`scripts/trails.js`](scripts/trails.js). Effects and trails are short recipes for the shared particle
   engine in [`scripts/fx-engine.js`](scripts/fx-engine.js).
 - Textures: `python3 tools/generate_textures.py` (numpy, scipy, pillow). Icons: `node tools/build_icons.mjs <svg-dir> .`
+- Preview without Foundry: `cd tools/preview && npm install && npm start` renders a die with the real liquid-core
+  shader and plays any effect or trail, for looking at and timing changes (see
+  [tools/preview/README.md](tools/preview/README.md)).
 
 **Releasing:** commit, then `git tag vX.Y.Z && git push origin main --tags`. GitHub Actions builds `module.zip` +
 `module.json` and publishes the release; Foundry servers see the update automatically.

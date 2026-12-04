@@ -23,7 +23,29 @@ export const PATTERNS = {
  * Live-tunable values shared by every liquid-core material. Change them at any time and dice on
  * screen update on the next frame. `time` is advanced by advanceClock() so speed changes stay smooth.
  */
-export const LIVE = { time: { value: 0 }, glow: { value: 1 }, speed: 1, contrast: { value: 1 }, reducedMotion: false };
+export const LIVE = {
+  time: { value: 0 }, glow: { value: 1 }, speed: 1, contrast: { value: 1 }, reducedMotion: false,
+  steps: { value: 18 }, incSteps: { value: 36 }, quality: 2
+};
+
+/**
+ * How finely the core is sampled. The loop bounds in the shader are fixed; these decide how many
+ * samples are really taken, so quality can change at any time without recompiling anything.
+ * `steps` is the liquid volume, `incSteps` the search for the object floating inside it.
+ */
+export const QUALITY = [
+  { id: "low", steps: 10, incSteps: 18 },
+  { id: "medium", steps: 14, incSteps: 26 },
+  { id: "high", steps: 18, incSteps: 36 }
+];
+
+/** Set the shared sampling quality (0 = low, 1 = medium, 2 = high). */
+export function setQuality(level) {
+  const q = QUALITY[Math.min(Math.max(Math.trunc(Number(level) || 0), 0), QUALITY.length - 1)];
+  LIVE.quality = QUALITY.indexOf(q);
+  LIVE.steps.value = q.steps;
+  LIVE.incSteps.value = q.incSteps;
+}
 
 export function advanceClock(dtSeconds) {
   const speed = LIVE.reducedMotion ? Math.min(LIVE.speed, 0.15) : LIVE.speed;
@@ -52,6 +74,73 @@ export const EYE_PUPILS = { round: 0, slit: 1, goat: 2 };
 
 /** The icon atlas texture (set once by the host: Foundry module or preview). */
 export const SPRITES = { texture: null, index: {} };
+
+/**
+ * Baked tileable value noise, shared by every liquid-core material.
+ *
+ * The shader used to build its noise from hashes: eight per sample, twenty-four for the three-octave
+ * version, hundreds of times per pixel. A small 3D texture turns each of those into one lookup. The
+ * lattice is generated from a fixed seed, so every client sees the same swirl.
+ */
+export const NOISE = { texture: null };
+const NOISE_SIZE = 64;   // texels per side
+const NOISE_CELLS = 8;   // lattice cells per tile: one tile spans 8 noise cells
+
+function buildNoiseData() {
+  const N = NOISE_SIZE, C = NOISE_CELLS;
+  let seed = 0x2f6e2b1;
+  const lattice = new Float32Array(C * C * C);
+  for (let i = 0; i < lattice.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    lattice[i] = seed / 4294967296;
+  }
+  const data = new Uint8Array(N * N * N);
+  const fade = (t) => t * t * (3 - 2 * t);
+  for (let z = 0; z < N; z++) {
+    const fz = (z / N) * C, z0 = Math.floor(fz), tz = fade(fz - z0), z1 = (z0 + 1) % C;
+    for (let y = 0; y < N; y++) {
+      const fy = (y / N) * C, y0 = Math.floor(fy), ty = fade(fy - y0), y1 = (y0 + 1) % C;
+      for (let x = 0; x < N; x++) {
+        const fx = (x / N) * C, x0 = Math.floor(fx), tx = fade(fx - x0), x1 = (x0 + 1) % C;
+        const at = (a, b, c) => lattice[(c * C + b) * C + a];
+        const a = at(x0, y0, z0) + (at(x1, y0, z0) - at(x0, y0, z0)) * tx;
+        const b = at(x0, y1, z0) + (at(x1, y1, z0) - at(x0, y1, z0)) * tx;
+        const c = at(x0, y0, z1) + (at(x1, y0, z1) - at(x0, y0, z1)) * tx;
+        const d = at(x0, y1, z1) + (at(x1, y1, z1) - at(x0, y1, z1)) * tx;
+        const top = a + (b - a) * ty, bottom = c + (d - c) * ty;
+        data[(z * N + y) * N + x] = Math.round((top + (bottom - top) * tz) * 255);
+      }
+    }
+  }
+  return data;
+}
+
+/**
+ * Create the shared noise texture the first time a liquid-core material is compiled.
+ * Takes the three.js Texture class from the die's own label texture: the module never imports three.js,
+ * and three.js recognises a 3D texture by its `isData3DTexture` flag. Returns null if that fails, and the
+ * shader then falls back to its procedural noise.
+ */
+export function ensureNoiseTexture(material) {
+  if (NOISE.texture || !material?.map) return NOISE.texture;
+  try {
+    const Texture = Object.getPrototypeOf(material.map.constructor);
+    const tex = new Texture({ data: buildNoiseData(), width: NOISE_SIZE, height: NOISE_SIZE, depth: NOISE_SIZE });
+    tex.isData3DTexture = true;
+    tex.format = 1028;                          // RedFormat
+    tex.type = 1009;                            // UnsignedByteType
+    tex.minFilter = tex.magFilter = 1006;       // LinearFilter
+    tex.wrapS = tex.wrapT = tex.wrapR = 1000;   // RepeatWrapping
+    tex.generateMipmaps = false;
+    tex.flipY = false;
+    tex.unpackAlignment = 1;
+    tex.needsUpdate = true;
+    NOISE.texture = tex;
+  } catch (err) {
+    console.warn("arcane-dice-forge | baked noise unavailable, using procedural noise", err);
+  }
+  return NOISE.texture;
+}
 
 export const DEFAULT_PARAMS = {
   pattern: "swirl",
@@ -114,7 +203,10 @@ export function buildUniforms(params, timeUniform = LIVE.time) {
     cgdIncLoCount: { value: num(p.incLoCount, 1) },
     cgdIncMotion: { value: p.incMotion === "taunt" ? 1 : 0 },
     cgdSprite: { value: SPRITES.texture },
-    cgdHasSprite: { value: SPRITES.texture ? 1 : 0 }
+    cgdHasSprite: { value: SPRITES.texture ? 1 : 0 },
+    cgdSteps: LIVE.steps,
+    cgdIncSteps: LIVE.incSteps,
+    cgdNoise: { value: NOISE.texture }
   };
 }
 
@@ -161,12 +253,23 @@ uniform float cgdIncMotion;
 uniform sampler2D cgdSprite;
 uniform float cgdHasSprite;
 uniform float cgdCrit;
+uniform int cgdSteps;
+uniform int cgdIncSteps;
+#ifdef CGD_NOISE_TEX
+uniform highp sampler3D cgdNoise;
+#endif
 
 float cgdH(vec3 p) {
   p = fract(p * 0.3183099 + 0.1);
   p *= 17.0;
   return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
 }
+#ifdef CGD_NOISE_TEX
+// baked tileable value noise: one lookup instead of eight hashes
+float cgdN(vec3 x) {
+  return textureLod(cgdNoise, x * 0.125, 0.0).r;
+}
+#else
 float cgdN(vec3 x) {
   vec3 i = floor(x);
   vec3 f = fract(x);
@@ -176,6 +279,7 @@ float cgdN(vec3 x) {
              mix(mix(cgdH(i + vec3(0.0, 0.0, 1.0)), cgdH(i + vec3(1.0, 0.0, 1.0)), f.x),
                  mix(cgdH(i + vec3(0.0, 1.0, 1.0)), cgdH(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
+#endif
 float cgdF(vec3 p) {
   float a = 0.5;
   float s = 0.0;
@@ -548,7 +652,7 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
     float tEnd = hb > 0.0 ? -bb + sqrt(hb) : 0.0;
     float minD = 1e5;
     for (int i = 0; i < 36; i++) {
-      if (tt > tEnd) break;
+      if (i >= cgdIncSteps || tt > tEnd) break;
       vec3 p = ro + rd * tt;
       float d = cgdSDF(p, t);
       minD = min(minD, d);
@@ -611,16 +715,16 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi) {
   float critK = (1.0 + 0.6 * max(cgdCrit, 0.0)) * cgdFlicker();
   vec4 acc = vec4(0.0);
   if (cgdDensity > 0.001) {
-    const int STEPS = 18;
+    const int STEPS = 18;                         // loop bound; cgdSteps says how many samples are really taken
     float R = min(cgdSize + 0.08, 1.0);
     float b = dot(ro, rd);
     float h = b * b - (dot(ro, ro) - R * R);
     float s0 = 0.0, s1 = -1.0;
     if (h > 0.0) { float sh = sqrt(h); s0 = max(-b - sh, 0.0); s1 = min(-b + sh, tHit); }
-    float dt = max(s1 - s0, 0.0) / float(STEPS);
+    float dt = max(s1 - s0, 0.0) / float(max(cgdSteps, 1));
     float s = s0 + dt * (0.35 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))));
     for (int i = 0; i < STEPS; i++) {
-      if (s > s1) break;
+      if (i >= cgdSteps || s > s1) break;
       vec3 p = ro + rd * s;
       s += dt;
       if (dot(p, p) > 1.0) continue;
@@ -651,14 +755,20 @@ const FRAGMENT_APPLY = /* glsl */`
   #ifdef USE_MAP
     vec3 cgdTex = texture2D(map, vMapUv).rgb;
     cgdLabel = smoothstep(0.10, 0.35, max(cgdTex.r, max(cgdTex.g, cgdTex.b)));
-    // halo: is a number nearby? (8 taps at ~7 and ~14 texels) -> dim the core around digits for contrast
-    vec2 cgdPx = 1.0 / vec2(textureSize(map, 0));
-    for (int k = 0; k < 8; k++) {
-      float ang = float(k) * 0.7853982;
-      vec2 dir = vec2(cos(ang), sin(ang)) * cgdPx;
-      vec3 a1 = texture2D(map, vMapUv + dir * 9.0).rgb;
-      cgdNear = max(cgdNear, smoothstep(0.10, 0.35, max(a1.r, max(a1.g, a1.b))));
-    }
+    // halo: is a number nearby? -> dim the core around digits for contrast. One blurred lookup of the
+    // label atlas answers that; the ring of taps is only for the rare case of an atlas without mipmaps.
+    #ifdef CGD_HALO_MIP
+      vec3 cgdBlur = textureLod(map, vMapUv, 3.5).rgb;
+      cgdNear = smoothstep(0.02, 0.16, max(cgdBlur.r, max(cgdBlur.g, cgdBlur.b)));
+    #else
+      vec2 cgdPx = 1.0 / vec2(textureSize(map, 0));
+      for (int k = 0; k < 8; k++) {
+        float ang = float(k) * 0.7853982;
+        vec2 dir = vec2(cos(ang), sin(ang)) * cgdPx;
+        vec3 a1 = texture2D(map, vMapUv + dir * 9.0).rgb;
+        cgdNear = max(cgdNear, smoothstep(0.10, 0.35, max(a1.r, max(a1.g, a1.b))));
+      }
+    #endif
   #endif
   vec3 cgdIncCol; float cgdIncA; vec3 cgdIncEmi;
   vec4 cgdCore = cgdMarch(cgdIncCol, cgdIncA, cgdIncEmi);
@@ -676,6 +786,11 @@ const FRAGMENT_APPLY = /* glsl */`
  * Patch a three.js shader object (the one passed to onBeforeCompile).
  * @returns {boolean} true if every injection point was found
  */
+/** True when a blurred lookup of this texture is possible (three.js mipmap filters: 1004, 1005, 1007, 1008). */
+function hasMipmaps(tex) {
+  return !!tex && tex.generateMipmaps !== false && [1004, 1005, 1007, 1008].includes(tex.minFilter);
+}
+
 export function patchLiquidShader(shader, params, timeUniform, material = null) {
   let ok = true;
   const replaceOnce = (src, find, repl) => {
@@ -683,15 +798,20 @@ export function patchLiquidShader(shader, params, timeUniform, material = null) 
     return src.replace(find, repl);
   };
 
+  ensureNoiseTexture(material);
   Object.assign(shader.uniforms, buildUniforms(params, timeUniform));
   // per-material crit state (nat 20 = +1, nat 1 = -1), animated by fx.js on cloned materials
   const crit = material ? (material.userData.adfCrit ??= { value: 0 }) : { value: 0 };
   shader.uniforms.cgdCrit = crit;
 
+  const defines = [];
+  if (NOISE.texture) defines.push("#define CGD_NOISE_TEX");
+  if (hasMipmaps(material?.map)) defines.push("#define CGD_HALO_MIP");
+
   shader.vertexShader = COMMON + replaceOnce(shader.vertexShader, "#include <project_vertex>",
     "#include <project_vertex>\n" + VERTEX_MAIN);
 
-  let fs = COMMON + FRAGMENT_HEAD + shader.fragmentShader;
+  let fs = COMMON + defines.join("\n") + (defines.length ? "\n" : "") + FRAGMENT_HEAD + shader.fragmentShader;
   fs = replaceOnce(fs, "void main() {", "void main() {\n  vec3 cgdGlow = vec3(0.0);");
   fs = replaceOnce(fs, "#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + FRAGMENT_APPLY);
   // Dice So Nice selective bloom pass: let the core bloom too, not only the numbers.

@@ -341,13 +341,41 @@ function shaderMaterial(T, key, vs, fs, uniforms, additive) {
   m.toneMapped = false;
   if ("transmission" in m) m.transmission = 0;
   if (additive && m.emissive) m.emissive.setRGB(1, 1, 1);
+  // The uniforms live on the material so a material that is reused for another layer can be pointed at
+  // that layer's values instead of the ones it was made with.
+  m.userData.adfSource = uniforms;
+  m.userData.adfClock = uniforms.uTime;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, m.userData.adfSource);
+    shader.uniforms.uTime = m.userData.adfClock;
+    m.userData.adfLive = shader.uniforms;
     shader.vertexShader = vs;
     shader.fragmentShader = fs;
   };
   m.customProgramCacheKey = () => `adf-fx-${key}`;
   return m;
+}
+
+/**
+ * Take a spare material from `free` and point it at this layer's clock and scale, or make a new one.
+ * (The scale matters: Dice So Nice can change it between rolls when it autoscales the dice.)
+ */
+function takeMaterial(T, key, vs, fs, uniforms, additive, free) {
+  const m = free?.pop();
+  if (!m) return shaderMaterial(T, key, vs, fs, uniforms, additive);
+  m.userData.adfClock = uniforms.uTime;
+  const live = m.userData.adfLive;
+  if (!live) m.userData.adfSource = uniforms;          // never compiled yet: swap the whole set
+  else {
+    live.uTime = uniforms.uTime;
+    for (const k of ["uUnit", "uFloor"]) if (live[k]) live[k].value = uniforms[k].value;
+  }
+  return m;
+}
+
+/** Give a material back for the next layer that needs the same look. */
+export function releaseMaterial(free, material) {
+  free?.push(material);
 }
 
 /** Uniforms for a particle layer definition. */
@@ -383,40 +411,60 @@ export function particleUniforms(L, time, unit, atlas) {
   };
 }
 
-/** A pool of `count` camera-facing quads. Returns { mesh, attrs }. */
-export function particleMesh(T, count, uniforms, key, trail = false) {
-  const corner = new Float32Array(count * 8);
-  const seed = new Float32Array(count * 16);
-  const origin = new Float32Array(count * 12);
-  const born = new Float32Array(count * 4);
-  const index = new (count * 4 > 65535 ? Uint32Array : Uint16Array)(count * 6);
-  const cs = [-1, -1, 1, -1, 1, 1, -1, 1];
-  for (let i = 0; i < count; i++) {
-    const s = [Math.random(), Math.random(), Math.random(), Math.random()];
-    for (let v = 0; v < 4; v++) {
-      corner.set([cs[v * 2], cs[v * 2 + 1]], (i * 4 + v) * 2);
-      seed.set(s, (i * 4 + v) * 4);
-      born[i * 4 + v] = trail ? -1e6 : 0;
-    }
-    index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-  }
-  const g = new T.Geometry();
-  g.setAttribute("position", new T.Attribute(new Float32Array(count * 12), 3));
-  g.setAttribute("aCorner", new T.Attribute(corner, 2));
-  g.setAttribute("aSeed", new T.Attribute(seed, 4));
-  const aOrigin = new T.Attribute(origin, 3);
-  const aBorn = new T.Attribute(born, 1);
-  g.setAttribute("aOrigin", aOrigin);
-  g.setAttribute("aBorn", aBorn);
-  g.setIndex(Array.from(index));
-  const mat = shaderMaterial(T, key, PARTICLE_VS, PARTICLE_FS, uniforms, uniforms.uAdditive.value > 0.5);
-  const mesh = new T.Mesh(g, mat);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 10;
-  return { mesh, aOrigin, aBorn };
+/** Mark a plain three.js attribute as one value per instance (three.js keys instancing off this flag). */
+function perInstance(T, array, itemSize, dynamic = false) {
+  const a = new T.Attribute(array, itemSize);
+  a.isInstancedBufferAttribute = true;
+  a.meshPerAttribute = 1;
+  if (dynamic) a.setUsage(35048);   // DynamicDrawUsage
+  return a;
 }
 
-export function groundMesh(T, L, time, unit, key) {
+/**
+ * Geometry for `count` camera-facing quads: one quad drawn `count` times, each instance with its own
+ * seed and, for trails, its own spawn point and birth time. Returns { geometry, aOrigin, aBorn }.
+ *
+ * Instancing keeps the buffers a quarter of the size of four real vertices per particle, which matters
+ * most for trail pools that are re-uploaded every frame.
+ */
+export function particleGeometry(T, count, trail = false) {
+  const g = new T.Geometry();
+  g.setAttribute("position", new T.Attribute(new Float32Array(12), 3));
+  g.setAttribute("aCorner", new T.Attribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.isInstancedBufferGeometry = true;
+  g.instanceCount = count;
+  const seed = new Float32Array(count * 4);
+  for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+  const origin = new Float32Array(count * 3);
+  const born = new Float32Array(count).fill(trail ? -1e6 : 0);
+  const aOrigin = perInstance(T, origin, 3, trail);
+  const aBorn = perInstance(T, born, 1, trail);
+  g.setAttribute("aSeed", perInstance(T, seed, 4));
+  g.setAttribute("aOrigin", aOrigin);
+  g.setAttribute("aBorn", aBorn);
+  return { geometry: g, aOrigin, aBorn };
+}
+
+/** Mesh for a particle layer. `free` is an optional list of spare materials to reuse. */
+export function particleMesh(T, geometry, uniforms, key, free = null) {
+  const mesh = new T.Mesh(geometry, takeMaterial(T, key, PARTICLE_VS, PARTICLE_FS, uniforms, uniforms.uAdditive.value > 0.5, free));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 10;
+  return mesh;
+}
+
+/** The one-quad geometry every ground layer shares. */
+export function groundQuad(T) {
+  const g = new T.Geometry();
+  g.setAttribute("position", new T.Attribute(new Float32Array(12), 3));
+  g.setAttribute("aCorner", new T.Attribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  return g;
+}
+
+/** Mesh for a ground layer. `free` is an optional list of spare materials to reuse. */
+export function groundMesh(T, L, time, unit, key, geometry, free = null) {
   const uniforms = {
     uTime: time, uMode: { value: GROUND[L.ground] ?? 0 }, uLife: { value: L.life ?? 2 },
     uUnit: { value: unit }, uRadius: { value: L.radius ?? 2.5 },
@@ -424,11 +472,7 @@ export function groundMesh(T, L, time, unit, key) {
     uColB: { value: hexLinear((L.colors ?? ["#ffffff", "#ffffff"])[1] ?? (L.colors ?? ["#ffffff"])[0]) },
     uAdditive: { value: L.additive === false ? 0 : 1 }
   };
-  const g = new T.Geometry();
-  g.setAttribute("position", new T.Attribute(new Float32Array(12), 3));
-  g.setAttribute("aCorner", new T.Attribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  const mesh = new T.Mesh(g, shaderMaterial(T, key, GROUND_VS, GROUND_FS, uniforms, L.additive !== false));
+  const mesh = new T.Mesh(geometry, takeMaterial(T, key, GROUND_VS, GROUND_FS, uniforms, L.additive !== false, free));
   mesh.frustumCulled = false;
   mesh.renderOrder = 9;
   return mesh;
