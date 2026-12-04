@@ -303,6 +303,11 @@ Tested live on Foundry v14 (build 370) + Dice So Nice 6.4.5 in Chrome (RTX 3080 
 systems rolled with nat 20s and nat 1s, and all 68 effects and 45 trails were played in mixed combinations.
 Typical frame time during a roll: **16.7 ms (60 fps)**, with 95% of frames at or under 17 ms, and no console errors.
 
+v7.3.0 was checked again on the same Foundry build and Dice So Nice version in Chrome (RTX 5090): liquid
+cores at every quality level, effects, trails, a ten-die roll with landing effects and the Forge window, with
+no console errors. A ten-die roll with a trail and an effect on every die held the display's full rate (about
+6.5 ms per frame on a 154 Hz screen, no frame over 25 ms).
+
 - The **first time** a new dice set appears in a session, Dice So Nice paints its faces (~0.2-0.3 s hitch, the same
   as any Dice So Nice set). After that it is cached. Your own configured dice are preloaded when the world loads,
   and so is every other active player's chosen dice set, so the first roll anyone makes doesn't hitch.
