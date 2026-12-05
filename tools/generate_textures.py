@@ -249,6 +249,12 @@ def runes_texture():
     glow = gaussian_filter(lines, 3) * 1.6
     alpha = np.clip(lines + glow, 0, 1) * 0.9
     rgb = np.ones((S, S, 3)) * np.array([0.45, 0.9, 1.0])
+    # redone: carved and lit from within, with a dim middle for the number
+    with local_noise(SEED + 13):
+        core, halo, lip = channel(lines)
+        flow = 0.75 + 0.5 * fbm(3, 5)
+        alpha = np.clip(core * flow + halo * 0.8, 0, 1) * quiet_zone(0.12, 0.4, 0.4)
+        rgb = lerp_colors(np.clip(core * flow, 0, 1), [(0, (0.45, 0.9, 1.0)), (1, (0.92, 1.0, 1.0))])
     save_rgba(rgb, alpha, "runes.png")
 
 
@@ -325,6 +331,18 @@ def face_arcane(i):
     rgb = base * (1 - a) + np.array([0.55, 0.92, 1.0]) * a
     emi = np.clip(lines * 0.9 + glow * 1.2, 0, 1)
     bump = np.clip(0.5 + stone * 0.4 - lines * 0.3, 0, 1)
+    # redone: the circle is carved into the stone and lit from within (a hot core, a soft halo, a shadowed
+    # lip), the energy in it drifts, a few motes hang in the air, and the middle stays dark for the number
+    with local_noise(SEED + 10):
+        core, halo, lip = channel(lines)
+        flow = 0.7 + 0.6 * fbm(3, 5)
+        dust = np.clip(gaussian_filter((rng.random((S, S)) > 0.992) * 0.9, 0.8) * 6, 0, 1) * (1 - np.clip(lines * 2, 0, 1))
+        a = np.clip(core * flow + halo * 0.75 + dust * 0.5, 0, 1)[..., None]
+        rgb = base * (1 - a) + np.array([0.55, 0.92, 1.0]) * a
+        rgb = rgb + (core * flow)[..., None] * np.array([0.45, 0.08, 0.0])      # the core burns toward white
+        rgb = rgb * (1 - 0.45 * lip * (1 - core))[..., None]
+        emi = np.clip(core * flow * 1.1 + halo * 0.55 + dust * 0.4, 0, 1)
+        bump = np.clip(0.5 + stone * 0.45 - core * 0.5 - lip * 0.2, 0, 1)
     return rgb, emi, bump
 
 
@@ -376,6 +394,51 @@ def lines_img(draw_fn, blur=0.8):
     img = Image.new("L", (S, S), 0)
     draw_fn(ImageDraw.Draw(img))
     return np.asarray(img.filter(ImageFilter.GaussianBlur(blur)), float) / 255
+
+
+def quiet_zone(inner=0.14, outer=0.44, depth=0.45):
+    """A soft dark pool in the middle of a face. The number is drawn there, and it has to stay readable."""
+    yy, xx = np.mgrid[0:S, 0:S].astype(float)
+    r = np.hypot(xx - S / 2, yy - S / 2) / (S / 2)
+    return 1 - depth * (1 - smoothstep_np(inner, outer, r))
+
+
+def channel(lines, halo_w=3.0):
+    """Turn flat line art into a carved, glowing channel: (hot core, soft halo, the lip just outside it)."""
+    core = np.clip(gaussian_filter(lines, 0.55) * 1.7, 0, 1)
+    halo = np.clip(gaussian_filter(lines, halo_w) * 2.4, 0, 1)
+    lip = np.clip(gaussian_filter(lines, 1.7) * 2.0 - lines * 1.2, 0, 1)
+    return core, halo, lip
+
+
+def circuit_board(dr, chips, traces, solid_chips=False):
+    """A small circuit board: chips with pins, traces of a few widths, ending in pads and vias."""
+    for _ in range(chips):
+        cx, cy = random.randrange(24, S - 88, 8), random.randrange(24, S - 88, 8)
+        w, h = random.choice([(40, 28), (28, 40), (48, 48)])
+        if solid_chips:
+            dr.rectangle([cx, cy, cx + w, cy + h], fill=255)
+        else:
+            dr.rectangle([cx, cy, cx + w, cy + h], outline=255, width=2)
+        for k in range(4, w, 8):
+            dr.line([(cx + k, cy - 6), (cx + k, cy)], fill=255, width=2)
+            dr.line([(cx + k, cy + h), (cx + k, cy + h + 6)], fill=255, width=2)
+        for k in range(4, h, 8):
+            dr.line([(cx - 6, cy + k), (cx, cy + k)], fill=255, width=2)
+            dr.line([(cx + w, cy + k), (cx + w + 6, cy + k)], fill=255, width=2)
+    for _ in range(traces):
+        x, y = random.randrange(0, S, 8), random.randrange(0, S, 8)
+        width = random.choice([2, 2, 3, 4])
+        for _ in range(random.randint(3, 7)):
+            d = random.choice([(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (1, -1)])
+            L = random.randrange(16, 64, 8)
+            nx, ny = x + d[0] * L, y + d[1] * L
+            dr.line([(x, y), (nx, ny)], fill=255, width=width)
+            x, y = nx, ny
+        if random.random() < 0.5:
+            dr.ellipse([x - 5, y - 5, x + 5, y + 5], fill=255)               # pad
+        else:
+            dr.ellipse([x - 5, y - 5, x + 5, y + 5], outline=255, width=2)    # via
 
 
 def forge_textures():
@@ -507,6 +570,15 @@ def forge_textures():
     w = np.sin((yy + np.sin(xx / 18) * 9 + fbm(3, 3) * 25) / 9)
     crest = smoothstep_np(0.75, 0.98, w)
     save_gray(np.clip(0.4 + w * 0.15 + crest * 0.4, 0, 1), "f_waves.png")
+    # redone: three wave trains with foam on the crests, darker troughs and fine ripples
+    with local_noise(SEED + 14):
+        w1 = np.sin((yy + np.sin(xx / 26) * 12 + fbm(3, 3) * 30) / 10)
+        w2 = np.sin((yy * 1.3 + np.sin(xx / 15 + 1.3) * 8 + fbm(3, 4) * 22) / 7 + 1.7)
+        w3 = np.sin((yy * 0.7 - np.sin(xx / 40 + 0.4) * 16 + fbm(3, 2) * 40) / 16 + 4.1)
+        swell = 0.5 + 0.22 * w3 + 0.16 * w1 + 0.10 * w2
+        foam = smoothstep_np(0.80, 0.97, w1) * 0.30 + smoothstep_np(0.86, 0.98, w2) * 0.18
+        ripple = (fbm(4, 24) - 0.5) * 0.07
+        save_gray(np.clip(0.30 + swell * 0.42 + foam + ripple, 0, 1), "f_waves.png")
 
     # bone / ivory: fibrous grain with hairline cracks
     fib = gaussian_filter(rng.random((S, S)), (10, 0.6))
@@ -540,11 +612,32 @@ def forge_textures():
     ring = np.exp(-((rr - 70) ** 2) / 8) + np.exp(-((rr - 82) ** 2) / 4)
     save_gray(np.clip(0.45 + rays * 0.2 * (rr > 85) + ring * 0.35, 0, 1), "f_sunburst.png")
     save_gray(np.clip(0.5 + ring * 0.4 + rays * 0.1, 0, 1), "f_sunburst_bump.png")
+    # redone: V-cut rays, a raised ring and a centre boss, lit from the upper left
+    with local_noise(SEED + 15):
+        groove = smoothstep_np(0.15, 0.85, np.cos(ang * 24))
+        light = 0.5 + 0.5 * np.cos(ang - 2.2)
+        ridge = np.exp(-((rr - 72) ** 2) / 10) + np.exp(-((rr - 84) ** 2) / 5) * 0.7
+        boss = np.exp(-(rr ** 2) / 90.0)
+        face = 0.42 + (groove - 0.5) * 0.26 * (rr > 88) + (fbm(4, 6) - 0.5) * 0.08
+        face = face + ridge * (0.22 + 0.22 * light) - np.exp(-((rr - 78) ** 2) / 6) * 0.12 * (1 - light)
+        face = face + boss * 0.2 * (0.6 + 0.4 * light)
+        save_gray(np.clip(face, 0, 1), "f_sunburst.png")
+        save_gray(np.clip(0.5 + ridge * 0.45 + (groove - 0.5) * 0.2 * (rr > 88) + boss * 0.3, 0, 1), "f_sunburst_bump.png")
 
     # candy swirl (white spiral stripes, RGBA, coloured by background)
     sw = np.sin(ang * 3 + rr / 14)
     a = smoothstep_np(0.1, 0.35, sw)
     save_rgba(np.ones((S, S, 3)), a * 0.85, "f_candy.png")
+    # redone: glossy stripes, a little darker toward the seam, a soft dark line on the coloured side, one highlight
+    with local_noise(SEED + 16):
+        a = smoothstep_np(0.1, 0.35, sw)
+        edge = np.exp(-((sw - 0.1) ** 2) / 0.02) + np.exp(-((sw - 0.35) ** 2) / 0.02)
+        gloss = np.exp(-(((xx - yy * 0.6) / S - 0.22) ** 2) / 0.01) * 0.10
+        shade = 0.86 + 0.14 * smoothstep_np(0.35, 1.0, sw)
+        seam = np.clip(edge, 0, 1) * 0.25 * (1 - a)
+        alpha = np.clip(a + seam, 0, 1)
+        rgb = (np.clip(np.ones((S, S, 3)) * shade[..., None] + gloss[..., None], 0, 1) * a[..., None]) / np.maximum(alpha, 1e-4)[..., None]
+        save_rgba(rgb, alpha, "f_candy.png")
 
     # duality swirl: two-tone warped swirl
     dual = warp(np.sin(ang * 1 + rr / 30) * 0.5 + 0.5, 20)
@@ -570,6 +663,11 @@ def forge_textures():
     t = lines_img(traces, 0.5)
     dith = ((xx // 4 + yy // 4) % 2) * 0.06
     save_gray(np.clip(0.35 + t * 0.55 + dith, 0, 1), "f_circuit.png")
+    # redone: a real board (chips with pins, traces of a few widths, pads and vias) with a lit core and a soft halo
+    with local_noise(SEED + 17):
+        t = lines_img(lambda dr: circuit_board(dr, 2, 24, solid_chips=True), 0.5)
+        core, halo, lip = channel(t, 2.0)
+        save_gray(np.clip(0.30 + dith + core * 0.58 + halo * 0.16 - lip * 0.10, 0, 1), "f_circuit.png")
 
     # gold leaf flakes (RGBA)
     d1, d2, cell, _ = voronoi(220, jitter_warp=4)
@@ -596,6 +694,28 @@ def forge_textures():
     b = lines_img(bolts, 0.6)
     glow = gaussian_filter(b, 4) * 2
     save_rgba(np.dstack([0.85 + b * 0.15, 0.92 + b * 0.08, np.ones((S, S))]), np.clip(b + glow, 0, 1), "f_lightning.png")
+    # redone: a white-hot core inside a blue halo, more forks, and the glow of the cloud it comes from
+    with local_noise(SEED + 19):
+        def bolts2(dr):
+            for _ in range(3):
+                x, y = random.uniform(0, S), 0
+                while y < S:
+                    nx, ny = x + random.uniform(-14, 14), y + random.uniform(6, 16)
+                    dr.line([(x, y), (nx, ny)], fill=255, width=3)
+                    if random.random() < 0.3:
+                        bx, by = nx, ny
+                        for _ in range(random.randint(3, 7)):
+                            cx2, cy2 = bx + random.uniform(-14, 14), by + random.uniform(4, 10)
+                            dr.line([(bx, by), (cx2, cy2)], fill=170, width=1)
+                            bx, by = cx2, cy2
+                    x, y = nx, ny
+        b = lines_img(bolts2, 0.6)
+        core = np.clip(gaussian_filter(b, 0.5) * 1.8, 0, 1)
+        halo = np.clip(gaussian_filter(b, 5) * 2.6, 0, 1)
+        cloud = np.clip(1 - yy / (S * 0.35), 0, 1) ** 2 * (0.5 + 0.5 * fbm(3, 4)) * 0.35
+        alpha = np.clip(core + halo * 0.75 + cloud, 0, 1)
+        rgb = lerp_colors(np.clip(core, 0, 1), [(0, (0.72, 0.80, 1.0)), (1, (1.0, 1.0, 1.0))])
+        save_rgba(rgb, alpha, "f_lightning.png")
 
     # aurora ribbons (RGBA)
     bands = np.zeros((S, S))
@@ -684,6 +804,23 @@ def forge_textures():
             m[py, px] = max(m[py, px], 1 - t2)
     m = np.clip(m + gaussian_filter(m, 1.5) * 3, 0, 1)
     save_rgba(np.dstack([np.ones((S, S)), np.full((S, S), 0.85), np.full((S, S), 0.4)]), m, "f_sparks.png")
+    # redone: embers with a white-hot head, a cooling tail and a soft glow
+    with local_noise(SEED + 18):
+        m = np.zeros((S, S))
+        heads = np.zeros((S, S))
+        for _ in range(46):
+            x, y = rng.uniform(0, S, 2)
+            a0 = rng.uniform(0, 2 * math.pi)
+            L = rng.uniform(6, 34) * (1.6 if rng.random() < 0.15 else 1.0)
+            for t2 in np.linspace(0, 1, 40):
+                px, py = int(x + math.cos(a0) * L * t2) % S, int(y + math.sin(a0) * L * t2) % S
+                m[py, px] = max(m[py, px], (1 - t2) ** 1.5)
+            heads[int(y) % S, int(x) % S] = 1
+        heads = np.clip(gaussian_filter(heads, 1.6) * 14, 0, 1)
+        glow = np.clip(gaussian_filter(m, 2.5) * 3.5, 0, 1)
+        alpha = np.clip(m + heads + glow * 0.8, 0, 1)
+        rgb = lerp_colors(np.clip(heads + m * 0.5, 0, 1), [(0, (1.0, 0.55, 0.15)), (0.6, (1.0, 0.85, 0.4)), (1, (1.0, 0.98, 0.85))])
+        save_rgba(rgb, alpha, "f_sparks.png")
 
 
 def smoothstep_np(a, b, x):
@@ -731,6 +868,18 @@ def face_necrotic(i):
     a = np.clip(lines + glow * 1.4, 0, 1)[..., None]
     rgb = base * (1 - a) + np.array([0.55, 1.0, 0.45]) * a
     return rgb, np.clip(lines * 0.9 + glow, 0, 1), np.clip(0.5 + bone * 0.4 - lines * 0.3, 0, 1)
+    # redone: carved into the bone and lit from within, like the arcane circle
+    with local_noise(SEED + 11):
+        core, halo, lip = channel(lines)
+        flow = 0.7 + 0.6 * fbm(3, 5)
+        dust = np.clip(gaussian_filter((rng.random((S, S)) > 0.993) * 0.9, 0.8) * 6, 0, 1) * (1 - np.clip(lines * 2, 0, 1))
+        a = np.clip(core * flow + halo * 0.75 + dust * 0.5, 0, 1)[..., None]
+        rgb = base * (1 - a) + np.array([0.55, 1.0, 0.45]) * a
+        rgb = rgb + (core * flow)[..., None] * np.array([0.45, 0.0, 0.5])
+        rgb = rgb * (1 - 0.45 * lip * (1 - core))[..., None]
+        emi = np.clip(core * flow * 1.1 + halo * 0.55 + dust * 0.4, 0, 1)
+        bump = np.clip(0.5 + bone * 0.45 - core * 0.5 - lip * 0.2, 0, 1)
+    return rgb, emi, bump
 
 
 def face_circuit(i):
@@ -751,6 +900,16 @@ def face_circuit(i):
     a = np.clip(t + glow, 0, 1)[..., None]
     rgb = base * (1 - a) + np.array([0.35, 0.95, 1.0]) * a
     return rgb, np.clip(t + glow * 0.6, 0, 1), np.clip(0.5 + t * 0.4, 0, 1)
+    # redone: a real board (chips with pins, traces of a few widths, pads and vias), lit from within
+    with local_noise(SEED + 12):
+        t = lines_img(lambda dr: circuit_board(dr, 2 + (i % 2), 16 + 3 * i), 0.5)
+        core, halo, lip = channel(t, 2.2)
+        base = np.full((S, S, 3), 0.03) + (((xx // 4 + yy // 4) % 2) * 0.02)[..., None]
+        a = np.clip(core + halo * 0.7, 0, 1)[..., None]
+        rgb = base * (1 - a) + np.array([0.35, 0.95, 1.0]) * a + core[..., None] * np.array([0.5, 0.05, 0.0])
+        emi = np.clip(core * 1.05 + halo * 0.5, 0, 1)
+        bump = np.clip(0.5 + core * 0.45, 0, 1)
+    return rgb, emi, bump
 
 
 def face_bloodvein(i):
@@ -784,6 +943,8 @@ def glow_faces():
         os.makedirs(d, exist_ok=True)
         for i in range(VARIANTS):
             rgb, emi, bump = fn(i)
+            q = quiet_zone()                      # the number sits in a dimmer pool, so it stays readable
+            rgb, emi = rgb * q[..., None], emi * q
             save_rgb(rgb, f"{key}/bg{i}.png")
             save_gray(emi, f"{key}/emi{i}.png")
             save_gray(gaussian_filter(bump, 0.8), f"{key}/bump{i}.png")

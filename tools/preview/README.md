@@ -21,7 +21,7 @@ at the time slider.
 
 | Parameter | Meaning |
 |---|---|
-| `set` | dice set key, e.g. `beholder` |
+| `set` | dice set key, e.g. `beholder`; `glow-<key>` for a glowing-face set, e.g. `glow-molten`; a theme id for a theme, e.g. `cgd_amethyst` or `adf_candycane` |
 | `effect` | effect id, e.g. `ADFStarburst`, or `none` |
 | `trail` | trail id, e.g. `fire`, or `none` |
 | `crit` | `1` for a nat 20, `-1` for a nat 1 |
@@ -58,3 +58,8 @@ The die is a flat-shaded icosahedron with a canvas label atlas and a glass mater
 with a bloom pass. That is close enough to Dice So Nice to judge the shader, effects and trails; it is not a
 pixel match for Foundry's lighting, dice models or selective bloom. Timings only mean something on the machine
 you run them on, so compare before and after on the same one.
+
+Glowing-face sets and themes are built the way Dice So Nice builds a face (background colour, the texture
+composited over it, then the label), with the module's own fonts and textures. Two limits: the materials are
+rough stand-ins for Dice So Nice's own, and a theme that uses one of Dice So Nice's built-in textures is shown
+with its colours only, because that texture is not ours to ship (the set list says so).

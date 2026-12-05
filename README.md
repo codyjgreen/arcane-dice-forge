@@ -102,6 +102,13 @@ shaded as a charm of coloured glass instead of a flat silhouette, and the rising
 with a rim and a glint. The numbers sit on a dark plate, effect particles keep off the resting die's faces,
 and when an effect lights the die up it does so with a rim around the silhouette that leaves the digits alone.
 
+**How the glowing faces and themes look.** On the glowing-face sets the cracks, circles and circuits are carved
+into the face and lit from within (a hot core, a soft halo, a shadowed lip), and every glowing face has a
+dimmer pool in the middle so the number stays readable. The flattest theme textures were redone with depth:
+the circuit board has chips, pads and vias, the sunburst is engraved and lit from one side, the waves have
+foam and darker troughs, the lightning has a white-hot core and the glow of its cloud, the sparks are embers
+with heads and tails, and the candy stripes are glossy with a seam.
+
 ## 4. Effects and trails (work with ANY dice)
 
 Your effects and trail are chosen **separately from your dice**, so a galaxy die can have an explosion effect and

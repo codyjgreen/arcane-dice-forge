@@ -23,6 +23,9 @@ import { SPRITES, LIVE, NOISE, QUALITY, setQuality, advanceClock, patchLiquidSha
 import { ICON_INDEX } from "../../scripts/icons.js";
 import { LIQUID_SETS } from "../../scripts/liquid-sets.js";
 import { INCLUSION_SETS } from "../../scripts/inclusion-sets.js";
+import { GLOW_SYSTEMS } from "../../scripts/looks.js";
+import { TEXTURES, COLORSETS } from "../../scripts/themes.js";
+import { FORGE_TEXTURES, FORGE_COLORSETS, FORGE_FONTS } from "../../scripts/themes-forge.js";
 import { EFFECTS, makeEffectClasses } from "../../scripts/effects.js";
 import { TRAILS, TrailSystem } from "../../scripts/trails.js";
 
@@ -37,9 +40,23 @@ const COLS = 5, ROWS = 4;                                      // 20 faces in th
 const THROW_TIME = 1.2;                                        // seconds of throw before the die is at rest
 const TOP_FACE = 19;                                           // the face that shows "20"
 
-const SETS = [...LIQUID_SETS, ...INCLUSION_SETS].map((s) => ({
-  key: s.key, name: s.name, shell: s.shell, label: s.label, core: s.core
-}));
+const ALL_TEXTURES = { ...TEXTURES, ...FORGE_TEXTURES };
+const usesForeignTexture = (c) => {
+  const ids = c.texture == null || c.texture === "none" ? [] : (Array.isArray(c.texture) ? c.texture : [c.texture]);
+  return ids.some((id) => !ALL_TEXTURES[id]);          // one of Dice So Nice's own textures: not ours to ship
+};
+const SETS = [
+  ...[...LIQUID_SETS, ...INCLUSION_SETS].map((s) => ({
+    kind: "liquid", key: s.key, name: s.name, shell: s.shell, label: s.label, core: s.core
+  })),
+  ...GLOW_SYSTEMS.map((s) => ({
+    kind: "glow", key: `glow-${s.key}`, name: `${s.name} (glowing face)`, colorset: s.colorset, emissive: s.emissive, intensity: s.intensity
+  })),
+  ...[...COLORSETS, ...FORGE_COLORSETS].map((c) => ({
+    kind: "theme", key: c.name, name: usesForeignTexture(c) ? `${c.description} (theme, Dice So Nice texture not previewed)` : `${c.description} (theme)`,
+    colorset: c, foreign: usesForeignTexture(c)
+  }))
+];
 
 /* ------------------------------------------------------------------ renderer */
 const canvas = $("view");
@@ -165,6 +182,113 @@ function labelTexture(set) {
   return tex;
 }
 
+/* ------------------------------------------------------------------ glowing faces and themes */
+// Dice So Nice builds each face on a canvas: the background colour, the texture (composited over it), then
+// the label. The bench does the same for the glowing-face systems and the themes, so they can be judged on
+// a die and not only as flat swatches. Materials are rough stand-ins for Dice So Nice's own.
+const MATERIALS = {
+  glass: { roughness: 0.15, metalness: 0, clearcoat: 0 },
+  metal: { roughness: 0.45, metalness: 0.85 },
+  chrome: { roughness: 0.12, metalness: 1 },
+  stone: { roughness: 0.9, metalness: 0 },
+  wood: { roughness: 0.8, metalness: 0 },
+  plastic: { roughness: 0.4, metalness: 0, clearcoat: 0.4 },
+  frosted: { roughness: 0.65, metalness: 0 },
+  resin: { roughness: 0.25, metalness: 0, clearcoat: 0.6 },
+  velvet: { roughness: 1, metalness: 0, sheen: 1 },
+  iridescent: { roughness: 0.2, metalness: 0, iridescence: 1 },
+  pristine: { roughness: 0.05, metalness: 0, clearcoat: 1 }
+};
+const imageCache = new Map();
+function faceImage(src) {
+  if (!imageCache.has(src)) imageCache.set(src, loadImage(src));
+  return imageCache.get(src);
+}
+const localPath = (p) => `../../${p.replace("modules/arcane-dice-forge/", "")}`;
+const fontCache = new Map();
+function loadFont(family) {
+  const file = FORGE_FONTS[family];
+  if (!file) return Promise.resolve();
+  if (!fontCache.has(family)) {
+    fontCache.set(family, (async () => {
+      try {
+        const face = new FontFace(family, `url(../../fonts/${file})`);
+        await face.load();
+        document.fonts.add(face);
+      } catch { /* fall back to the default serif */ }
+    })());
+  }
+  return fontCache.get(family);
+}
+function drawLabel(g, i, fill, outline, font) {
+  const S = 1024, cell = S / COLS;
+  const x = ((i % COLS) + 0.5) * cell, y = (Math.floor(i / COLS) + 0.5) * cell;
+  g.font = `bold ${Math.round(cell * 0.27)}px ${font}`;
+  g.lineWidth = 5;
+  g.strokeStyle = outline;
+  g.fillStyle = fill;
+  g.strokeText(String(i + 1), x, y);
+  g.fillText(String(i + 1), x, y);
+}
+
+async function texturedDie(set) {
+  const c = set.colorset;
+  await loadFont(c.font);
+  const font = `"${c.font ?? "Georgia"}", Georgia, "Times New Roman", serif`;
+  const S = 1024, cell = S / COLS;
+  const mk = () => { const cv = document.createElement("canvas"); cv.width = cv.height = S; return cv; };
+  const mapCv = mk(), emiCv = mk(), bumpCv = mk();
+  const m = mapCv.getContext("2d"), e = emiCv.getContext("2d"), b = bumpCv.getContext("2d");
+  for (const g of [m, e, b]) { g.textAlign = "center"; g.textBaseline = "middle"; }
+  e.fillStyle = "#000000"; e.fillRect(0, 0, S, S);
+  b.fillStyle = "#808080"; b.fillRect(0, 0, S, S);
+  for (let i = 0; i < COLS * ROWS; i++) {
+    const x = (i % COLS) * cell, y = Math.floor(i / COLS) * cell;
+    if (set.kind === "glow") {
+      const dir = `../../textures/${set.key.slice(5)}`;                 // "glow-molten" -> textures/molten
+      const [bg, emi, bump] = await Promise.all(["bg", "emi", "bump"].map((kind) => faceImage(`${dir}/${kind}${i % 4}.png`)));
+      m.drawImage(bg, x, y, cell, cell);
+      e.drawImage(emi, x, y, cell, cell);
+      b.drawImage(bump, x, y, cell, cell);
+    } else {
+      m.fillStyle = Array.isArray(c.background) ? c.background[i % c.background.length] : c.background;
+      m.fillRect(x, y, cell, cell);
+      const ids = c.texture == null || c.texture === "none" ? [] : (Array.isArray(c.texture) ? c.texture : [c.texture]);
+      const def = ids.length ? ALL_TEXTURES[ids[i % ids.length]] : null;
+      if (def) {
+        const img = await faceImage(localPath(def.source));
+        if (img) {
+          m.globalCompositeOperation = def.composite || "source-over";
+          m.drawImage(img, x, y, cell, cell);
+          m.globalCompositeOperation = "source-over";
+        }
+        if (def.bump) {
+          const bp = await faceImage(localPath(def.bump));
+          if (bp) b.drawImage(bp, x, y, cell, cell);
+        }
+      }
+    }
+    drawLabel(m, i, c.foreground, c.outline ?? "#000000", font);
+    if (set.kind === "glow" || c.emissiveLabels) drawLabel(e, i, "#ffffff", "#ffffff", font);
+    if (set.kind === "glow") drawLabel(b, i, "#ffffff", "#ffffff", font);
+  }
+  const tex = (cv, srgb) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.flipY = false;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return t;
+  };
+  const glow = set.kind === "glow";
+  return new THREE.MeshPhysicalMaterial({
+    map: tex(mapCv, true), emissiveMap: tex(emiCv, true), bumpMap: tex(bumpCv, false), bumpScale: 1.5,
+    emissive: new THREE.Color(glow ? set.emissive : 0xffffff),
+    emissiveIntensity: glow ? set.intensity : (c.emissiveLabels ? 0.6 : 0),
+    envMapIntensity: 1,
+    ...(MATERIALS[c.material] ?? MATERIALS.plastic)
+  });
+}
+
 /** Orientation that rests `face` on the table with its number upright for the camera. */
 function restQuaternion(face) {
   const { u, w, n } = FRAMES[face];
@@ -183,12 +307,21 @@ const restQuat = restQuaternion(TOP_FACE);
 const holder = new THREE.Group();
 scene.add(holder);
 
-function buildDie(setKey, { crit = 0, scale = 1 } = {}) {
+async function buildDie(setKey, { crit = 0, scale = 1 } = {}) {
   const set = SETS.find((s) => s.key === setKey) ?? SETS[0];
   if (die) {
     holder.remove(die);
-    die.material.map.dispose();
+    for (const t of [die.material.map, die.material.emissiveMap, die.material.bumpMap]) t?.dispose();
     die.material.dispose();
+  }
+  if (set.kind !== "liquid") {
+    die = new THREE.Mesh(geometry, await texturedDie(set));
+    dieScale = scale;
+    die.scale.setScalar(scale);
+    holder.add(die);
+    box.throwEngine.diceList = [die];
+    atRest();
+    return set;
   }
   const tex = labelTexture(set);
   const material = new THREE.MeshPhysicalMaterial({
@@ -282,7 +415,7 @@ async function show({ set = current.set, effect = current.effect, trail = curren
   Object.assign(current, { set, effect, trail, crit, scale, bloom, quality });
   useBloom = bloom;
   setQuality(quality);
-  const chosen = buildDie(set, { crit, scale });
+  const chosen = await buildDie(set, { crit, scale });
   LIVE.time.value = t;
   const hasTrail = trail && trail !== "none";
   frameCamera(hasTrail);
@@ -386,7 +519,14 @@ function fill(select, entries, value) {
   select.replaceChildren(...entries.map(([id, name]) => new Option(name, id)));
   select.value = value;
 }
-fill($("set"), SETS.map((s) => [s.key, s.name]), current.set);
+// the set list, grouped: liquid cores and floating objects, glowing faces, themes
+$("set").replaceChildren(...[["Liquid cores and floating objects", "liquid"], ["Glowing faces", "glow"], ["Themes", "theme"]].flatMap(([label, kind]) => {
+  const group = document.createElement("optgroup");
+  group.label = label;
+  group.append(...SETS.filter((s) => s.kind === kind).map((s) => new Option(s.name, s.key)));
+  return [group];
+}));
+$("set").value = current.set;
 fill($("effect"), [["none", "None"], ...Object.entries(EFFECTS).map(([id, e]) => [id, e.name])], current.effect);
 fill($("trail"), [["none", "None"], ...Object.entries(TRAILS).map(([id, t]) => [id, t.name])], current.trail);
 fill($("quality"), QUALITY.map((q, i) => [String(i), q.id[0].toUpperCase() + q.id.slice(1)]), String(current.quality));
