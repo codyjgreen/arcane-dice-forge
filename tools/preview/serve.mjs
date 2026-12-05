@@ -7,9 +7,12 @@
  *
  *   node serve.mjs            -> http://127.0.0.1:8173/tools/preview/
  *   PORT=9000 node serve.mjs
+ *
+ * One write route: POST /__capture/<name>.png saves a frame the bench rendered into tools/preview/.captures/
+ * (used to record the gallery animations; the folder is git-ignored). Nothing else can be written.
  */
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,6 +42,20 @@ const TYPES = {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
+    if (req.method === "POST" && url.pathname.startsWith("/__capture/")) {
+      const name = decodeURIComponent(url.pathname.slice("/__capture/".length));
+      if (!/^[A-Za-z0-9_.-]+\.png$/.test(name)) {
+        res.writeHead(400, { "Content-Type": "text/plain" }).end("Bad name");
+        return;
+      }
+      const dir = join(ROOT, "tools", "preview", ".captures");
+      await mkdir(dir, { recursive: true });
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      await writeFile(join(dir, name), Buffer.concat(chunks));
+      res.writeHead(200, { "Content-Type": "text/plain" }).end("saved");
+      return;
+    }
     let rel = decodeURIComponent(url.pathname);
     if (rel.endsWith("/")) rel += "index.html";
     const file = resolve(join(ROOT, normalize(rel)));

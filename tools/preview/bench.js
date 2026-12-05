@@ -188,8 +188,8 @@ function labelTexture(set) {
 // a die and not only as flat swatches. Materials are rough stand-ins for Dice So Nice's own.
 const MATERIALS = {
   glass: { roughness: 0.15, metalness: 0, clearcoat: 0 },
-  metal: { roughness: 0.45, metalness: 0.85 },
-  chrome: { roughness: 0.12, metalness: 1 },
+  metal: { roughness: 0.5, metalness: 0.85 },
+  chrome: { roughness: 0.35, metalness: 1 },      // a true mirror blows out under the bench's room lights
   stone: { roughness: 0.9, metalness: 0 },
   wood: { roughness: 0.8, metalness: 0 },
   plastic: { roughness: 0.4, metalness: 0, clearcoat: 0.4 },
@@ -269,7 +269,9 @@ async function texturedDie(set) {
       }
     }
     drawLabel(m, i, c.foreground, c.outline ?? "#000000", font);
-    if (set.kind === "glow" || c.emissiveLabels) drawLabel(e, i, "#ffffff", "#ffffff", font);
+    // glowing numbers: drawn dimmer than the cracks, which is how they read on the table (at full
+    // strength the bench's bloom turns them into white blobs)
+    if (set.kind === "glow" || c.emissiveLabels) drawLabel(e, i, "#9a9a9a", "#9a9a9a", font);
     if (set.kind === "glow") drawLabel(b, i, "#ffffff", "#ffffff", font);
   }
   const tex = (cv, srgb) => {
@@ -562,12 +564,47 @@ async function loadImage(src) {
   });
 }
 
+/**
+ * Render one set turning on the spot and save the frames to tools/preview/.captures/<set>__NNN.png, for
+ * tools/make_gallery.py to turn into the gallery animations. Square frames, no floor, sheet-coloured backdrop.
+ */
+async function capture({ set, frames = 18, size = 220, seconds = 3 } = {}) {
+  if (window.__capAbort) throw new Error("capture aborted");
+  await show({ set, trail: "none", effect: "none", t: 0 });
+  const backdrop = scene.background, env = scene.environmentIntensity;
+  scene.background = new THREE.Color(0x1b1b26);
+  scene.environmentIntensity = env * 0.4;            // the room's light washes the top face out at this angle
+  floor.visible = false;
+  renderer.setSize(size, size, false);
+  composer.setSize(size, size);
+  camera.aspect = 1;
+  camera.position.set(0, 3.0, 4.1);                   // closer than the bench's own framing: the die fills the tile
+  camera.lookAt(0, 0.8, 0);
+  camera.updateProjectionMatrix();
+  for (let i = 0; i < frames; i++) {
+    const u = i / frames;
+    holder.quaternion.copy(restQuat).premultiply(tmpQuat.setFromAxisAngle(TUMBLE_AXIS, u * Math.PI * 2));
+    LIVE.time.value = u * seconds;
+    render();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const res = await fetch(`/__capture/${set}__${String(i).padStart(3, "0")}.png`, { method: "POST", body: blob });
+    if (!res.ok) throw new Error(`capture failed for ${set}: ${res.status}`);
+  }
+  scene.background = backdrop;
+  scene.environmentIntensity = env;
+  floor.visible = true;
+  resize();
+  render();
+  return frames;
+}
+
 window.bench = {
   ready: null,
   sets: SETS.map((s) => s.key),
+  themes: SETS.filter((s) => s.kind === "theme" && !s.foreign).map((s) => s.key),
   effects: Object.keys(EFFECTS),
   trails: Object.keys(TRAILS),
-  show, play, stop, measure,
+  show, play, stop, measure, capture,
   quality: setQuality,
   state: () => ({ ...current }),
   // internals, for poking at from the console

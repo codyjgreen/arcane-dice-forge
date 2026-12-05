@@ -401,7 +401,9 @@ Nice versions and the browser console log (F12).
 
 ## 13. Gallery
 
-All animations below are recorded from the module's own shaders.
+All animations below are recorded from the module's own shaders. The dice-set animations are current:
+the preview bench in `tools/preview` renders them with the same code the module runs. The effect, trail and
+live-table recordings are older.
 
 **Dice sets**
 
@@ -410,6 +412,7 @@ All animations below are recorded from the module's own shaders.
 ![Creatures](media/dice-beasts.gif)
 ![Relics & Nature](media/dice-relics.gif)
 ![Liquid Cores](media/dice-liquid.gif)
+![Glowing Faces](media/dice-glow.gif)
 ![Flip the Bird](previews/flip-the-bird.gif)
 
 **Burst effects** (a selection of the 75)
@@ -435,7 +438,8 @@ All animations below are recorded from the module's own shaders.
 
 **Themes and glowing faces**
 
-![Themes](previews/forge-themes.png)
+![Themes on dice](previews/themes-on-dice.png)
+![Themes as flat faces](previews/forge-themes.png)
 ![Glowing face textures](previews/textures.png)
 
 ## 14. Making your own
@@ -448,7 +452,9 @@ All animations below are recorded from the module's own shaders.
 - Textures: `python3 tools/generate_textures.py` (numpy, scipy, pillow). Icons: `node tools/build_icons.mjs <svg-dir> .`
 - Preview without Foundry: `cd tools/preview && npm install && npm start` renders a die with the real liquid-core
   shader and plays any effect or trail, for looking at and timing changes (see
-  [tools/preview/README.md](tools/preview/README.md)).
+  [tools/preview/README.md](tools/preview/README.md)). It renders the glowing-face sets and the themes too.
+- Gallery: with the bench running, `for (const set of bench.sets) await bench.capture({ set })` in its console
+  saves a turn of every set, and `python tools/make_gallery.py` (pillow) rebuilds the dice-set animations above.
 
 **Releasing:** commit, then `git tag vX.Y.Z && git push origin main --tags`. GitHub Actions builds `module.zip` +
 `module.json` and publishes the release; Foundry servers see the update automatically.
