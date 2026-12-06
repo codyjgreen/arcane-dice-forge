@@ -3,6 +3,7 @@
  * All of these are per-player (client) settings and apply instantly when saved, with no reload.
  */
 import { LIVE, QUALITY, advanceClock, setQuality } from "./liquid-core.js";
+import { update3DInclusions, hasActive3DInclusions } from "./inclusions-3d.js";
 
 const MODULE_ID = "arcane-dice-forge";
 
@@ -212,8 +213,9 @@ function frame(now) {
     for (const [mat, base] of faceMaterials) mat.emissiveIntensity = base * k;
   }
   if (critMaterials.size) updateCrits(now, wave);
+  update3DInclusions(dt);
   for (const cb of frameHooks) cb(now);
-  if (diceOnTable() || critRunning()) idleSince = 0;
+  if (diceOnTable() || critRunning() || hasActive3DInclusions()) idleSince = 0;
   else if (!idleSince) idleSince = now;
   if (idleSince && now - idleSince > 1500) { running = false; return; }
   requestAnimationFrame(frame);

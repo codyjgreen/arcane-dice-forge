@@ -72,8 +72,8 @@ export const INCLUSIONS = {
 const INCLUSION_INDEX = Object.fromEntries(Object.keys(INCLUSIONS).map((k, i) => [k, i]));
 export const EYE_PUPILS = { round: 0, slit: 1, goat: 2 };
 
-/** The icon atlas texture (set once by the host: Foundry module or preview), and the smoke puff sprite. */
-export const SPRITES = { texture: null, index: {}, smoke: null, smokeTexture: null };
+/** The icon atlas texture (set once by the host: Foundry module or preview), its 3D relief atlas, and the smoke puff sprite. */
+export const SPRITES = { texture: null, reliefTexture: null, index: {}, smoke: null, smokeTexture: null };
 
 /**
  * Baked tileable value noise, shared by every liquid-core material.
@@ -204,6 +204,9 @@ export function buildUniforms(params, timeUniform = LIVE.time) {
     cgdIncMotion: { value: p.incMotion === "taunt" ? 1 : 0 },
     cgdSprite: { value: SPRITES.texture },
     cgdHasSprite: { value: SPRITES.texture ? 1 : 0 },
+    cgdSprite3D: { value: SPRITES.reliefTexture },
+    cgdHasRelief: { value: SPRITES.reliefTexture ? 1 : 0 },
+    cgdHas3DInc: { value: p.has3DInc ? 1 : 0 },
     cgdSteps: LIVE.steps,
     cgdIncSteps: LIVE.incSteps,
     cgdNoise: { value: NOISE.texture }
@@ -256,6 +259,9 @@ uniform float cgdIncLoCount;
 uniform float cgdIncMotion;
 uniform sampler2D cgdSprite;
 uniform float cgdHasSprite;
+uniform sampler2D cgdSprite3D;
+uniform float cgdHasRelief;
+uniform float cgdHas3DInc;
 uniform float cgdCrit;
 uniform vec3 cgdDieGlow;
 uniform int cgdSteps;
@@ -647,20 +653,39 @@ float cgdSpriteHit(vec3 rof, vec3 rdf, vec3 c, float size, float flip, float t, 
   float a = textureLod(cgdSprite, st, 0.0).a;
   float thick = textureLod(cgdSprite, st, 2.0).a;                           // how much glass the ray passes through
   float aura = max(thick, textureLod(cgdSprite, st, 3.2).a * 0.8);
-  // light from the upper left, in the charm's own frame so it turns with it: compare the blurred shape a
-  // little toward the light and a little away from it to find which way the surface slopes there
-  vec2 toLight = vec2(-0.5, -0.7) * 0.022;                                 // atlas y runs downward
-  float slope = textureLod(cgdSprite, st + toLight, 1.5).a - textureLod(cgdSprite, st - toLight, 1.5).a;
-  float rimIn = clamp(a - thick, 0.0, 1.0);                                // the thin, bright edge of the glass
   float grain = cgdN(vec3(uv * 7.0, t * 0.12));                            // a faint ripple in the glass
   vec3 body = mix(cgdIncA, cgdIncB, smoothstep(0.35, 0.95, thick));        // deep where it is thick, pale where thin
   body = mix(body, cgdIncA, uv.y * 0.22 + 0.06);
-  col = body * (0.82 + 0.3 * grain);
-  col += cgdIncA * rimIn * 0.9;                                            // backlit edge
-  col += vec3(1.0) * max(slope, 0.0) * 0.85;                               // the side facing the light
-  col *= 1.0 + min(slope, 0.0) * 0.9;                                      // the side turned away
+  if (cgdHasRelief > 0.5) {
+    // True 3D beveled normal + cabochon height baked in atlas_3d.png: crisp 3D lighting, specular & Fresnel rim
+    vec4 r3 = textureLod(cgdSprite3D, st, 0.0);
+    a = r3.a;
+    float h3 = r3.b;
+    vec2 nxy = r3.rg * 2.0 - 1.0;
+    vec3 sn = normalize(vec3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.04))));
+    // Rotating light subtly shifts as the charm breathes so facets catch live highlights
+    vec3 lDir = normalize(vec3(-0.48 + 0.22 * sin(t * 0.7), 0.68, 0.58));
+    vec3 vDir = vec3(0.0, 0.0, 1.0);
+    float ndl = max(dot(sn, lDir), 0.0);
+    float spec3 = pow(max(dot(reflect(-lDir, sn), vDir), 0.0), 36.0);
+    float fres3 = pow(1.0 - max(sn.z, 0.0), 2.4);
+    vec3 rbody = mix(cgdIncB, cgdIncA, smoothstep(0.15, 0.88, h3));
+    col = rbody * (0.34 + 0.78 * ndl) * (0.90 + 0.18 * grain);
+    col += mix(cgdIncA, cgdIncC, 0.5) * fres3 * 0.85;
+    col += vec3(1.0) * spec3 * 0.95;
+    body = rbody;
+  } else {
+    // Fallback when 3D relief atlas is unavailable
+    vec2 toLight = vec2(-0.5, -0.7) * 0.022;
+    float slope = textureLod(cgdSprite, st + toLight, 1.5).a - textureLod(cgdSprite, st - toLight, 1.5).a;
+    float rimIn = clamp(a - thick, 0.0, 1.0);
+    col = body * (0.82 + 0.3 * grain);
+    col += cgdIncA * rimIn * 0.9;
+    col += vec3(1.0) * max(slope, 0.0) * 0.85;
+    col *= 1.0 + min(slope, 0.0) * 0.9;
+  }
   float glint = smoothstep(0.11, 0.0, abs(uv.x * 0.55 + uv.y * 0.8 - 0.6 * sin(t * 0.45))) * thick;
-  col += vec3(1.0) * glint * 0.35;
+  col += vec3(1.0) * glint * 0.32;
   // dark silhouettes get a stronger backlit rim so they read against the liquid
   float darkness = 1.0 - smoothstep(0.02, 0.25, max(body.r, max(body.g, body.b)));
   emi += cgdIncC * aura * (1.0 - a) * cgdIncGlow * (1.0 + 1.6 * darkness);
@@ -683,7 +708,7 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi, out vec3 sheen) 
   vec3 hitEmi = vec3(0.0);
   float hitA = 0.0;
   vec3 halo = vec3(0.0);
-  if (cgdInc > 0.5 && cgdInc < 10.5) {
+  if (cgdHas3DInc < 0.5 && cgdInc > 0.5 && cgdInc < 10.5) {
     float RB = 0.95 * cgdIncSize + 0.05;
     float bb = dot(ro, rd);
     float hb = bb * bb - (dot(ro, ro) - RB * RB);
@@ -708,7 +733,7 @@ vec4 cgdMarch(out vec3 incCol, out float incA, out vec3 incEmi, out vec3 sheen) 
     // a glow that hugs the object instead of hazing over the whole die (the sun and the eclipse keep a wide one)
     float haloK = (cgdInc > 4.5 && cgdInc < 5.5) || cgdInc > 9.5 ? 1.3 : 0.32;
     halo = cgdIncA * exp(-max(minD, 0.0) * 26.0) * cgdIncGlow * haloK;
-  } else if (cgdInc > 10.5 && cgdHasSprite > 0.5) {
+  } else if (cgdHas3DInc < 0.5 && cgdInc > 10.5 && cgdHasSprite > 0.5) {
     vec3 rof = cgdFace(ro);
     vec3 rdf = cgdFace(rd);
     if (cgdInc < 11.5) {
@@ -881,6 +906,12 @@ const FRAGMENT_APPLY = /* glsl */`
     // the faces, both kept off the numbers
     float cgdRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
     cgdGlow += cgdDieGlow * (cgdRim * 0.55 + 0.03) * (1.0 - cgdLabel) * cgdQuiet;
+    if (cgdHas3DInc > 0.5) {
+      // Crystal-clear resin window into the real 3D Blender inclusion while keeping swirling liquid & numbers crisp
+      float cgdGlassA = clamp(0.18 + cgdRim * 0.48 + cgdCore.a * 0.44, 0.18, 0.84);
+      float cgdNumPlate = clamp(cgdLabel * 1.4 + cgdNear * 0.88, 0.0, 1.0);
+      diffuseColor.a = mix(cgdGlassA, 1.0, cgdNumPlate);
+    }
   #endif
   totalEmissiveRadiance += cgdGlow;
 }

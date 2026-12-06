@@ -20,6 +20,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 import { SPRITES, LIVE, NOISE, QUALITY, setQuality, advanceClock, patchLiquidShader } from "../../scripts/liquid-core.js";
+import { MODELS_3D, modelForParams, attach3DInclusion, detach3DInclusion, update3DInclusions } from "../../scripts/inclusions-3d.js";
 import { ICON_INDEX } from "../../scripts/icons.js";
 import { LIQUID_SETS } from "../../scripts/liquid-sets.js";
 import { INCLUSION_SETS } from "../../scripts/inclusion-sets.js";
@@ -312,6 +313,7 @@ scene.add(holder);
 async function buildDie(setKey, { crit = 0, scale = 1 } = {}) {
   const set = SETS.find((s) => s.key === setKey) ?? SETS[0];
   if (die) {
+    detach3DInclusion(die);
     holder.remove(die);
     for (const t of [die.material.map, die.material.emissiveMap, die.material.bumpMap]) t?.dispose();
     die.material.dispose();
@@ -326,6 +328,7 @@ async function buildDie(setKey, { crit = 0, scale = 1 } = {}) {
     return set;
   }
   const tex = labelTexture(set);
+  const has3DInc = !!modelForParams(set.core);
   const material = new THREE.MeshPhysicalMaterial({
     map: tex, emissiveMap: tex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0.6,
     roughness: 0.22, metalness: 0, clearcoat: 0, envMapIntensity: 1,
@@ -333,7 +336,7 @@ async function buildDie(setKey, { crit = 0, scale = 1 } = {}) {
   });
   material.userData.adfCrit = { value: crit };
   material.onBeforeCompile = (shader) => {
-    const ok = patchLiquidShader(shader, set.core, undefined, material);
+    const ok = patchLiquidShader(shader, { ...set.core, has3DInc }, undefined, material);
     if (!ok) console.warn("preview bench: liquid-core shader injection points not found");
   };
   die = new THREE.Mesh(geometry, material);
@@ -342,6 +345,7 @@ async function buildDie(setKey, { crit = 0, scale = 1 } = {}) {
   holder.add(die);
   box.throwEngine.diceList = [die];
   atRest();
+  if (has3DInc) await attach3DInclusion(die, set.core, "bench");
   return set;
 }
 
@@ -426,6 +430,7 @@ async function show({ set = current.set, effect = current.effect, trail = curren
     // let the trail system see the frame's real time: particles age, and idle pools switch themselves off
     trails.update(t * 1000, box, () => null);
   } else { resetTrails(); atRest(); }
+  update3DInclusions(0.016, true);
   clearEffect();
   if (effect && effect !== "none" && EFFECT_CLASSES[effect]) {
     const t0 = hasTrail ? THROW_TIME : 0;
@@ -457,13 +462,15 @@ async function play(opts = {}) {
   const frame = (now) => {
     if (!playing) return;
     const t = (now - t0) / 1000;
-    advanceClock((now - last) / 1000);
+    const dt = (now - last) / 1000;
+    advanceClock(dt);
     last = now;
     const s = (t % (THROW_TIME + 3.2)) / THROW_TIME;
     if (trail && trail !== "none") {
       if (s <= 1) throwPose(s);
       trails.update(now, box, () => (s <= 1 ? trail : null));
     }
+    update3DInclusions(dt);
     if (activeEffect) {
       if (t > THROW_TIME + 3.2) { clearEffect(); }
       else if (t >= THROW_TIME) {
@@ -488,6 +495,7 @@ async function measure({ frames = 30, ...opts } = {}) {
   const times = [];
   for (let i = 0; i < frames; i++) {
     LIVE.time.value = (opts.t ?? 0) + i * 0.016;
+    update3DInclusions(0.016, true);
     const f0 = performance.now();
     render();
     sync();
@@ -585,6 +593,7 @@ async function capture({ set, frames = 18, size = 220, seconds = 3 } = {}) {
     const u = i / frames;
     holder.quaternion.copy(restQuat).premultiply(tmpQuat.setFromAxisAngle(TUMBLE_AXIS, u * Math.PI * 2));
     LIVE.time.value = u * seconds;
+    update3DInclusions(0.016, true);
     render();
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     const res = await fetch(`/__capture/${set}__${String(i).padStart(3, "0")}.png`, { method: "POST", body: blob });
@@ -618,13 +627,22 @@ window.addEventListener("error", (ev) => {
 
 window.bench.ready = (async () => {
   resize();
+  MODELS_3D.baseUrl = "../../models/inclusions";
   SPRITES.index = ICON_INDEX;
   SPRITES.image = await loadImage("../../textures/icons/atlas.png");
+  SPRITES.reliefImage = await loadImage("../../textures/icons/atlas_3d.png");
   SPRITES.smoke = await loadImage("../../textures/smoke.png");
   if (SPRITES.image) {
     const tex = new THREE.CanvasTexture(SPRITES.image);
     tex.flipY = false;
     SPRITES.texture = tex;
+  }
+  if (SPRITES.reliefImage) {
+    const rtex = new THREE.CanvasTexture(SPRITES.reliefImage);
+    rtex.flipY = false;
+    rtex.generateMipmaps = false;
+    rtex.minFilter = rtex.magFilter = THREE.LinearFilter;
+    SPRITES.reliefTexture = rtex;
   }
   const t = Number(params.get("t") ?? 0);
   $("time").value = String(t);

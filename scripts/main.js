@@ -17,6 +17,7 @@
  */
 
 import { PATTERNS, INCLUSIONS, EYE_PUPILS, MOTIONS, SPRITES, patchLiquidShader } from "./liquid-core.js";
+import { modelForParams, attach3DInclusion } from "./inclusions-3d.js";
 import { LIQUID_SETS } from "./liquid-sets.js";
 import { FORGE_TEXTURES, FORGE_COLORSETS, registerForgeFonts } from "./themes-forge.js";
 import { TEXTURES, COLORSETS } from "./themes.js";
@@ -214,13 +215,23 @@ function addLiquidSettings(system, core) {
 
 const ICON_OPTIONS = Object.fromEntries(Object.keys(ICON_INDEX).sort().map((k) => [k, k.replace(/-/g, " ")]));
 
-/** Lazily turn the loaded atlas image into a texture of the same three.js build Dice So Nice uses. */
+/** Lazily turn the loaded atlas images into textures of the same three.js build Dice So Nice uses. */
 function ensureSpriteTexture(material) {
-  if (SPRITES.texture || !SPRITES.image || !material?.map) return;
-  const tex = new material.map.constructor(SPRITES.image);
-  tex.flipY = false;
-  tex.needsUpdate = true;
-  SPRITES.texture = tex;
+  if (!material?.map) return;
+  if (!SPRITES.texture && SPRITES.image) {
+    const tex = new material.map.constructor(SPRITES.image);
+    tex.flipY = false;
+    tex.needsUpdate = true;
+    SPRITES.texture = tex;
+  }
+  if (!SPRITES.reliefTexture && SPRITES.reliefImage) {
+    const rtex = new material.map.constructor(SPRITES.reliefImage);
+    rtex.flipY = false;
+    rtex.generateMipmaps = false;
+    rtex.minFilter = rtex.magFilter = 1006; // LinearFilter: never blur encoded normals
+    rtex.needsUpdate = true;
+    SPRITES.reliefTexture = rtex;
+  }
 }
 
 function loadImage(src) {
@@ -256,11 +267,23 @@ async function registerLiquidSet(dice3d, DiceSystem, set) {
   addLiquidSettings(system, set.core);
   system.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
     ensureSpriteTexture(material);
-    const ok = patchLiquidShader(shader, { ...set.core, ...cleanSettings(appearance?.systemSettings) }, undefined, material);
+    const merged = { ...set.core, ...cleanSettings(appearance?.systemSettings) };
+    const has3DInc = !!modelForParams(merged);
+    if (has3DInc && !material.transparent) material.transparent = true;
+    material.userData.adfCoreParams = merged;
+    const ok = patchLiquidShader(shader, { ...merged, has3DInc }, undefined, material);
     if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
   });
-  system.registerProcessMaterialCallback((diceType, material) => { material.mixer = KEEP_RENDERING; });
-  system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, (e) => armCrit(e.dice, "liquid"));
+  system.registerProcessMaterialCallback((diceType, material) => {
+    material.mixer = KEEP_RENDERING;
+    if (modelForParams(set.core)) material.transparent = true;
+  });
+  system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, (e) => {
+    armCrit(e.dice, "liquid");
+    const mat = Array.isArray(e.dice?.material) ? e.dice.material[0] : e.dice?.material;
+    const params = mat?.userData?.adfCoreParams || set.core;
+    if (modelForParams(params)) attach3DInclusion(e.dice, params);
+  });
   system.on(DiceSystem.DICE_EVENT_TYPE.RESULT, (e) => fireCrit(e.dice));
   dice3d.addSystem(system, "default");
 
@@ -319,6 +342,7 @@ Hooks.once("diceSoNiceReady", async (dice3d) => {
     const DiceSystem = await loadDiceSystemClass();
     SPRITES.index = ICON_INDEX;
     SPRITES.image = await loadImage(`${T}/icons/atlas.png`);
+    SPRITES.reliefImage = await loadImage(`${T}/icons/atlas_3d.png`);
     SPRITES.smoke = await loadImage(`${T}/smoke.png`);
 
     // ---- glowing face systems
