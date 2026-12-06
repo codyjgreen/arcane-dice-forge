@@ -121,26 +121,26 @@ function makeInclusionMaterial(matDef, _idx, ctors, params) {
 
   let color = colA;
   let emissive = colA;
-  let emissiveIntensity = 0.38 * glowK;
+  let emissiveIntensity = 0.58 * Math.max(glowK, 0.6);
   let metalness = matDef.metallic;
-  let roughness = matDef.roughness;
+  let roughness = Math.min(matDef.roughness, 0.30);
 
   if (name === "mat_secondary") {
     color = colB;
     emissive = colB;
-    emissiveIntensity = 0.24 * glowK;
+    emissiveIntensity = 0.34 * Math.max(glowK, 0.5);
   } else if (name === "mat_accent") {
     color = colC;
     emissive = colC;
-    emissiveIntensity = 0.42 * glowK;
-    metalness = Math.max(metalness, 0.72);
-    roughness = Math.min(roughness, 0.22);
+    emissiveIntensity = 0.68 * Math.max(glowK, 0.65);
+    metalness = Math.max(metalness, 0.78);
+    roughness = Math.min(roughness, 0.18);
   } else if (name === "mat_glow") {
     color = colC;
     emissive = colC;
-    emissiveIntensity = 1.65 * Math.max(glowK, 0.55);
+    emissiveIntensity = 2.1 * Math.max(glowK, 0.65);
     metalness = 0.05;
-    roughness = 0.15;
+    roughness = 0.12;
   } else if (name === "mat_dark") {
     color = "#08080e";
     emissive = "#000000";
@@ -195,20 +195,20 @@ export async function attach3DInclusion(dicemesh, params, shapeHint = null) {
   const R = dicemesh.geometry.boundingSphere?.radius || 1;
   const shape = shapeHint || dicemesh.notation?.type || dicemesh.shape || "d20";
   const inRatio = SHAPE_IN_RATIO[shape] ?? 0.65;
-  const incScale = ((Number(params.incSize ?? 100) || 100) / 100) * R * inRatio * 1.35;
+  const incScale = ((Number(params.incSize ?? 100) || 100) / 100) * R * inRatio * 1.56;
 
   // 1. Opaque far-wall polyhedral inner shell matching the exact die shape (d4..d20):
-  // gives a deep crystal-resin interior with zero circular ball edge and hardware-occludes clutter behind the die.
+  // deep dark crystal interior so the brightly lit 3D sculpture pops with high contrast.
   const cavityMat = new ctors.Material({
-    color: params.colorA || "#06040c",
-    roughness: 0.85,
+    color: params.colorA || "#040208",
+    roughness: 0.92,
     metalness: 0.05,
     side: 1 // THREE.BackSide -> renders only the far interior facets behind the 3D inclusion
   });
   if (cavityMat.transmission !== undefined) cavityMat.transmission = 0;
   if (cavityMat.emissive) {
-    cavityMat.emissive.set(params.colorA || "#080412");
-    cavityMat.emissiveIntensity = 0.14;
+    cavityMat.emissive.set(params.colorA || "#06030c");
+    cavityMat.emissiveIntensity = 0.06;
   }
   const cavity = new ctors.Mesh(dicemesh.geometry, cavityMat);
   cavity.name = "adf_3d_cavity";
@@ -222,6 +222,9 @@ export async function attach3DInclusion(dicemesh, params, shapeHint = null) {
   holder.name = "adf_3d_inclusion";
   const inst = instantiateGlb(parsed, ctors, (m, i, c) => makeInclusionMaterial(m, i, c, params));
   inst.root.scale.setScalar(incScale);
+  // Tilt ~38° toward overhead viewers (Foundry's top-down table camera) so you see the hero 3/4 front
+  // silhouette of the dragon, skull, rose, hand, sword, crown, etc. instead of the top of their heads.
+  inst.root.rotation.x = -0.66;
   // Match dicemesh's Three.js layers (e.g. DSN's selective bloom layer) so DSN never swaps our
   // child materials to its black darkMaterial during the bloom pass.
   if (dicemesh.layers) {

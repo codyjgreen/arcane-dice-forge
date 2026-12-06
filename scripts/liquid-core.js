@@ -907,9 +907,16 @@ const FRAGMENT_APPLY = /* glsl */`
     float cgdRim = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
     cgdGlow += cgdDieGlow * (cgdRim * 0.55 + 0.03) * (1.0 - cgdLabel) * cgdQuiet;
     if (cgdHas3DInc > 0.5) {
-      // Crystal-clear resin window into the real 3D Blender inclusion while keeping swirling liquid & numbers crisp
-      float cgdGlassA = clamp(0.18 + cgdRim * 0.48 + cgdCore.a * 0.44, 0.18, 0.84);
-      float cgdNumPlate = clamp(cgdLabel * 1.4 + cgdNear * 0.88, 0.0, 1.0);
+      // Water-clear crystal window in the center so the 3D Blender sculpture shines through even from
+      // Foundry's steep top-down camera, with Fresnel glass edges, subtle swirling liquid, and a tight
+      // opaque halo right around the digits so numbers stay razor-sharp without hiding the inclusion.
+      float cgdTight = cgdNear;
+      #ifdef CGD_HALO_MIP
+        vec3 cgdEdgeTap = textureLod(map, vMapUv, 1.8).rgb;
+        cgdTight = smoothstep(0.05, 0.25, max(cgdEdgeTap.r, max(cgdEdgeTap.g, cgdEdgeTap.b)));
+      #endif
+      float cgdGlassA = clamp(0.06 + cgdRim * 0.54 + cgdCore.a * 0.30, 0.06, 0.62);
+      float cgdNumPlate = clamp(cgdLabel * 1.5 + cgdTight * 0.85, 0.0, 1.0);
       diffuseColor.a = mix(cgdGlassA, 1.0, cgdNumPlate);
     }
   #endif
