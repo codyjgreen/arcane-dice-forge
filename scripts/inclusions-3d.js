@@ -52,8 +52,17 @@ const SHAPE_IN_RATIO = {
 /** Base URL where models/inclusions/<name>.glb lives (overridden by Foundry or preview bench). */
 export const MODELS_3D = {
   baseUrl: "modules/arcane-dice-forge/models/inclusions",
-  enabled: true
+  enabled: true,
+  materialCtor: null,
+  colorCtor: null
 };
+
+/** Remember the real PBR material constructor (MeshPhysical/Standard) before DSN's bloom pass can swap it. */
+export function registerMaterialCtor(material) {
+  if (!material || material.type === "MeshBasicMaterial") return;
+  if (!MODELS_3D.materialCtor) MODELS_3D.materialCtor = material.constructor;
+  if (!MODELS_3D.colorCtor && material.color) MODELS_3D.colorCtor = material.color.constructor;
+}
 
 /** Return the 3D .glb model name for a liquid-core params object, or null if none applies. */
 export function modelForParams(params) {
@@ -142,6 +151,7 @@ function makeInclusionMaterial(matDef, _idx, ctors, params) {
 
   const opts = { color, roughness, metalness };
   const m = new ctors.Material(opts);
+  if (m.transmission !== undefined) m.transmission = 0;
   if (m.emissive) m.emissive.set(emissive);
   if (m.emissiveIntensity !== undefined) m.emissiveIntensity = emissiveIntensity;
   m.userData.adfSlot = name;
@@ -163,6 +173,12 @@ export async function attach3DInclusion(dicemesh, params, shapeHint = null) {
   // Avoid duplicate attachment on the same mesh
   detach3DInclusion(dicemesh);
 
+  // Capture Three.js constructors synchronously BEFORE awaiting fetch, so DSN's bloom pass
+  // cannot swap dicemesh.material to its black MeshBasicMaterial mid-flight.
+  const ctors = ctorsFromMesh(dicemesh);
+  if (MODELS_3D.materialCtor) ctors.Material = MODELS_3D.materialCtor;
+  if (MODELS_3D.colorCtor) ctors.Color = MODELS_3D.colorCtor;
+
   const url = `${MODELS_3D.baseUrl}/${modelName}.glb`;
   let parsed;
   try {
@@ -175,7 +191,6 @@ export async function attach3DInclusion(dicemesh, params, shapeHint = null) {
   // If the die was already removed while fetching, bail cleanly
   if (!dicemesh.parent && shapeHint !== "bench") return null;
 
-  const ctors = ctorsFromMesh(dicemesh);
   if (!dicemesh.geometry.boundingSphere) dicemesh.geometry.computeBoundingSphere();
   const R = dicemesh.geometry.boundingSphere?.radius || 1;
   const shape = shapeHint || dicemesh.notation?.type || dicemesh.shape || "d20";
@@ -190,6 +205,7 @@ export async function attach3DInclusion(dicemesh, params, shapeHint = null) {
     metalness: 0.05,
     side: 1 // THREE.BackSide -> renders only the far interior facets behind the 3D inclusion
   });
+  if (cavityMat.transmission !== undefined) cavityMat.transmission = 0;
   if (cavityMat.emissive) {
     cavityMat.emissive.set(params.colorA || "#080412");
     cavityMat.emissiveIntensity = 0.14;
@@ -199,12 +215,19 @@ export async function attach3DInclusion(dicemesh, params, shapeHint = null) {
   cavity.scale.setScalar(0.985);
   cavity.castShadow = false;
   cavity.receiveShadow = false;
+  if (dicemesh.layers) cavity.layers.mask = dicemesh.layers.mask;
 
   // 2. Gravity-leveled holder + instantiated animated GLB
   const holder = new ctors.Object3D();
   holder.name = "adf_3d_inclusion";
   const inst = instantiateGlb(parsed, ctors, (m, i, c) => makeInclusionMaterial(m, i, c, params));
   inst.root.scale.setScalar(incScale);
+  // Match dicemesh's Three.js layers (e.g. DSN's selective bloom layer) so DSN never swaps our
+  // child materials to its black darkMaterial during the bloom pass.
+  if (dicemesh.layers) {
+    const mask = dicemesh.layers.mask;
+    inst.root.traverse((o) => { if (o.layers) o.layers.mask = mask; });
+  }
   holder.add(inst.root);
 
   // Immediately orient upright with world-up (handles rotation on dicemesh OR its parent group)

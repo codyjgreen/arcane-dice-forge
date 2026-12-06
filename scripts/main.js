@@ -17,7 +17,7 @@
  */
 
 import { PATTERNS, INCLUSIONS, EYE_PUPILS, MOTIONS, SPRITES, patchLiquidShader } from "./liquid-core.js";
-import { modelForParams, attach3DInclusion } from "./inclusions-3d.js";
+import { modelForParams, attach3DInclusion, registerMaterialCtor } from "./inclusions-3d.js";
 import { LIQUID_SETS } from "./liquid-sets.js";
 import { FORGE_TEXTURES, FORGE_COLORSETS, registerForgeFonts } from "./themes-forge.js";
 import { TEXTURES, COLORSETS } from "./themes.js";
@@ -267,16 +267,26 @@ async function registerLiquidSet(dice3d, DiceSystem, set) {
   addLiquidSettings(system, set.core);
   system.registerBeforeShaderCompileCallback((shader, material, diceType, appearance) => {
     ensureSpriteTexture(material);
+    registerMaterialCtor(material);
     const merged = { ...set.core, ...cleanSettings(appearance?.systemSettings) };
     const has3DInc = !!modelForParams(merged);
-    if (has3DInc && !material.transparent) material.transparent = true;
+    if (has3DInc) {
+      material.transparent = true;
+      material.side = 0; // FrontSide: prevents DSN advancedGlass DoubleSide from showing backwards far-side numbers
+      if (material.transmission !== undefined) material.transmission = 0;
+    }
     material.userData.adfCoreParams = merged;
     const ok = patchLiquidShader(shader, { ...merged, has3DInc }, undefined, material);
     if (!ok) console.warn(`${MODULE_ID} | liquid core: shader layout not recognised for ${diceType}`);
   });
   system.registerProcessMaterialCallback((diceType, material) => {
     material.mixer = KEEP_RENDERING;
-    if (modelForParams(set.core)) material.transparent = true;
+    registerMaterialCtor(material);
+    if (modelForParams(set.core)) {
+      material.transparent = true;
+      material.side = 0;
+      if (material.transmission !== undefined) material.transmission = 0;
+    }
   });
   system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, (e) => {
     armCrit(e.dice, "liquid");
